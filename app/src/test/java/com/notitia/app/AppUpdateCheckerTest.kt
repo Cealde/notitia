@@ -2,6 +2,7 @@ package com.notitia.app
 
 import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.UpdateCheckResult
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,5 +68,17 @@ class AppUpdateCheckerTest {
         val res = AppUpdateChecker.parseLatestReleaseJson(noApkJson, "1.0.0")
         assertTrue(res is UpdateCheckResult.UpdateAvailable)
         assertNull((res as UpdateCheckResult.UpdateAvailable).info.apkDownloadUrl)
+    }
+
+    @Test
+    fun blocksUpdateChecksWhenInternetAccessIsCut() = runBlocking {
+        val previous = AppUpdateChecker.internetAccessBlocked
+        try {
+            AppUpdateChecker.internetAccessBlocked = true
+            val result = AppUpdateChecker.checkForUpdate("1.0.0")
+            assertTrue(result is UpdateCheckResult.InternetBlocked)
+        } finally {
+            AppUpdateChecker.internetAccessBlocked = previous
+        }
     }
 }

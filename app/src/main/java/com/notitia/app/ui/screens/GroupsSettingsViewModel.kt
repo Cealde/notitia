@@ -22,6 +22,8 @@ import com.notitia.app.domain.reminder.LiveProgressNotifier
 import com.notitia.app.domain.reminder.SilentModeSoundPlayer
 import com.notitia.app.domain.timetable.ElectiveCatalog
 import com.notitia.app.domain.timetable.RollNumberMatcher
+import com.notitia.app.domain.update.AppUpdateChecker
+import com.notitia.app.domain.update.AppUpdateWorker
 import com.notitia.app.service.ListenerHealthTracker
 import com.notitia.app.ui.components.InAppNotificationCenter
 import com.notitia.app.ui.theme.ThemeMode
@@ -135,6 +137,9 @@ class GroupsSettingsViewModel(
     val appLockEnabled: StateFlow<Boolean> = userPreferences.appLockEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val cutInternetAccess: StateFlow<Boolean> = userPreferences.cutInternetAccess
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val _exportedJson = MutableStateFlow<String?>(null)
     val exportedJson: StateFlow<String?> = _exportedJson.asStateFlow()
 
@@ -162,6 +167,20 @@ class GroupsSettingsViewModel(
     fun setAppLockEnabled(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.setAppLockEnabled(enabled)
+        }
+    }
+
+    fun setCutInternetAccess(context: Context, enabled: Boolean) {
+        AppUpdateChecker.internetAccessBlocked = enabled
+        viewModelScope.launch {
+            userPreferences.setCutInternetAccess(enabled)
+            if (enabled) {
+                AppUpdateWorker.cancelPeriodicCheck(context)
+                showBanner("Internet access cut off — all update checks are blocked")
+            } else {
+                AppUpdateWorker.schedulePeriodicCheck(context)
+                showBanner("Internet access restored — GitHub update checks re-enabled")
+            }
         }
     }
 
@@ -369,13 +388,18 @@ class GroupsSettingsViewModel(
         viewModelScope.launch {
             userPreferences.setLiveProgressDisplayMode(mode)
             LiveProgressNotifier.refreshServiceState(context, mode)
-            showBanner(
-                if (mode == LiveProgressDisplayMode.OFF) {
-                    "Lock screen / live progress bar turned off"
-                } else {
-                    "Live class bar set to ${mode.label}"
-                }
-            )
+            if (LiveProgressNotifier.needsPromotedPermission(context, mode)) {
+                showBanner("Allow Live Notifications for Notitia to show the live bar")
+                LiveProgressNotifier.openPromotedNotificationSettings(context)
+            } else {
+                showBanner(
+                    if (mode == LiveProgressDisplayMode.OFF) {
+                        "Lock screen / live progress bar turned off"
+                    } else {
+                        "Live class bar set to ${mode.label}"
+                    }
+                )
+            }
         }
     }
 

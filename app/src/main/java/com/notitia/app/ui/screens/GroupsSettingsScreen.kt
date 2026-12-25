@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +82,7 @@ import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.AppUpdateInfo
 import com.notitia.app.domain.update.UpdateCheckResult
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.withFrameNanos
 import com.notitia.app.ui.components.InAppNotificationCenter
 import com.notitia.app.data.local.TimetableSlotEntity
 import com.notitia.app.data.local.WatchedGroupEntity
@@ -91,6 +93,7 @@ import com.notitia.app.data.preferences.UserPreferences
 import com.notitia.app.data.preferences.VibrationStyle
 import com.notitia.app.domain.reminder.DeadlineReminderScheduler
 import com.notitia.app.domain.reminder.DeviceSoundOption
+import com.notitia.app.domain.reminder.LiveProgressNotifier
 import com.notitia.app.domain.reminder.SilentModeSoundPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -119,6 +122,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun GroupsSettingsScreen(
     viewModel: GroupsSettingsViewModel,
+    scrollToSection: String? = null,
+    onScrollToSectionConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = NotitiaColors.current
@@ -152,6 +157,7 @@ fun GroupsSettingsScreen(
     val morningBringReminderEnabled by viewModel.morningBringReminderEnabled.collectAsStateWithLifecycle()
     val liveProgressDisplayMode by viewModel.liveProgressDisplayMode.collectAsStateWithLifecycle()
     val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
+    val cutInternetAccess by viewModel.cutInternetAccess.collectAsStateWithLifecycle()
     val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
 
     var deviceSoundOptions by remember {
@@ -167,6 +173,8 @@ fun GroupsSettingsScreen(
     var batteryIgnored by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
     var notifPermissionGranted by remember { mutableStateOf(hasPostNotificationPermission(context)) }
     var dndPolicyGranted by remember { mutableStateOf(hasDndPolicyAccess(context)) }
+    var promotedAllowed by remember { mutableStateOf(LiveProgressNotifier.canPostPromoted(context)) }
+    val listState = rememberLazyListState()
 
     var showAddGroupDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -191,13 +199,38 @@ fun GroupsSettingsScreen(
                 batteryIgnored = isIgnoringBatteryOptimizations(context)
                 notifPermissionGranted = hasPostNotificationPermission(context)
                 dndPolicyGranted = hasDndPolicyAccess(context)
+                promotedAllowed = LiveProgressNotifier.canPostPromoted(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(scrollToSection) {
+        if (scrollToSection == "cut_internet_access") {
+            withFrameNanos { }
+            val foundIdx = listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.key == "cut_internet_access" }?.index
+            if (foundIdx != null) {
+                listState.animateScrollToItem(foundIdx)
+            } else {
+                val lastIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                if (lastIdx > 0) {
+                    listState.scrollToItem(lastIdx)
+                    withFrameNanos { }
+                    val resolved = listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.key == "cut_internet_access" }?.index
+                    if (resolved != null) {
+                        listState.animateScrollToItem(resolved)
+                    }
+                }
+            }
+            onScrollToSectionConsumed()
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(palette.background)
@@ -841,9 +874,6 @@ fun GroupsSettingsScreen(
                             )
                         }
                         if (isBrandModeActive) {
-                            val promotedAllowed = remember(liveProgressDisplayMode) {
-                                com.notitia.app.domain.reminder.LiveProgressNotifier.canPostPromoted(context)
-                            }
                             if (android.os.Build.VERSION.SDK_INT >= 36) {
                                 Text(
                                     text = if (promotedAllowed) {
@@ -857,12 +887,12 @@ fun GroupsSettingsScreen(
                                 )
                             }
                             MinimalTonalButton(
-                                text = "Open Live Notifications Settings",
+                                text = if (promotedAllowed) "Live Notifications Settings" else "Enable Live Notifications",
                                 onClick = {
-                                    com.notitia.app.domain.reminder.LiveProgressNotifier.openPromotedNotificationSettings(context)
+                                    LiveProgressNotifier.openPromotedNotificationSettings(context)
                                 },
-                                containerColor = palette.primarySoft,
-                                contentColor = palette.primaryText,
+                                containerColor = if (promotedAllowed) palette.successSoft else palette.primarySoft,
+                                contentColor = if (promotedAllowed) palette.success else palette.primaryText,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1139,6 +1169,52 @@ fun GroupsSettingsScreen(
 
         item { SettingsSectionDivider(palette.divider) }
 
+        // Privacy & Internet Access (blocks all internet connections, including GitHub update checks)
+        item(key = "cut_internet_access") {
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Cut Internet Access",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = if (cutInternetAccess) {
+                                    "Offline mode active — all internet access is blocked, including automatic and manual GitHub update checks."
+                                } else {
+                                    "All message processing already happens locally on your phone. Turn this on to block even GitHub update checks (turn it off temporarily to update)."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (cutInternetAccess) palette.primaryText else palette.textSecondary
+                            )
+                        }
+                        NotitiaSwitch(
+                            checked = cutInternetAccess,
+                            onCheckedChange = { enabled ->
+                                viewModel.setCutInternetAccess(context, enabled)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
         // App Updates (checks GitHub Releases for Cealde/notitia)
         item {
             val updateScope = rememberCoroutineScope()
@@ -1162,7 +1238,11 @@ fun GroupsSettingsScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = updateStatus,
+                        text = if (cutInternetAccess) {
+                            "Internet access is cut off above. Turn off Cut Internet Access to check for or download updates."
+                        } else {
+                            updateStatus
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
@@ -1172,11 +1252,12 @@ fun GroupsSettingsScreen(
                     ) {
                         MinimalButton(
                             text = when {
+                                cutInternetAccess -> "Internet Off"
                                 isCheckingUpdate -> "Checking…"
                                 foundUpdate != null -> "Download ${foundUpdate!!.tagName}"
                                 else -> "Check for Updates"
                             },
-                            enabled = !isCheckingUpdate,
+                            enabled = !cutInternetAccess && !isCheckingUpdate,
                             onClick = {
                                 val existing = foundUpdate
                                 if (existing != null) {
@@ -1198,6 +1279,10 @@ fun GroupsSettingsScreen(
                                                 foundUpdate = null
                                                 updateStatus = "No releases published on GitHub yet."
                                             }
+                                            is UpdateCheckResult.InternetBlocked -> {
+                                                foundUpdate = null
+                                                updateStatus = "Internet access is cut off. Turn off Cut Internet Access to check for updates."
+                                            }
                                             is UpdateCheckResult.Error -> {
                                                 foundUpdate = null
                                                 updateStatus = res.message
@@ -1210,6 +1295,7 @@ fun GroupsSettingsScreen(
                         )
                         MinimalTonalButton(
                             text = "Releases",
+                            enabled = !cutInternetAccess,
                             onClick = { AppUpdateChecker.openReleasesPage(context) }
                         )
                     }
@@ -1644,7 +1730,7 @@ private fun ModifyTimetableHourDialog(
 }
 
 @Composable
-private fun PermissionRow(
+internal fun PermissionRow(
     title: String,
     subtitle: String,
     isGranted: Boolean,
@@ -1897,7 +1983,7 @@ private fun SimulateMessageDialog(
     )
 }
 
-private fun isNotificationListenerEnabled(context: Context): Boolean {
+internal fun isNotificationListenerEnabled(context: Context): Boolean {
     val cn = ComponentName(context, WhatsAppListenerService::class.java).flattenToString()
     val enabledListeners = Settings.Secure.getString(
         context.contentResolver,
@@ -1906,12 +1992,12 @@ private fun isNotificationListenerEnabled(context: Context): Boolean {
     return enabledListeners.split(':').any { it.equals(cn, ignoreCase = true) }
 }
 
-private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+internal fun isIgnoringBatteryOptimizations(context: Context): Boolean {
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
     return pm.isIgnoringBatteryOptimizations(context.packageName)
 }
 
-private fun hasPostNotificationPermission(context: Context): Boolean {
+internal fun hasPostNotificationPermission(context: Context): Boolean {
     return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
         ContextCompat.checkSelfPermission(
             context,
@@ -1919,7 +2005,7 @@ private fun hasPostNotificationPermission(context: Context): Boolean {
         ) == PackageManager.PERMISSION_GRANTED
 }
 
-private fun hasDndPolicyAccess(context: Context): Boolean {
+internal fun hasDndPolicyAccess(context: Context): Boolean {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
     return nm.isNotificationPolicyAccessGranted
 }

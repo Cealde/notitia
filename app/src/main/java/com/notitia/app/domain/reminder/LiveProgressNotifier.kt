@@ -53,6 +53,12 @@ object LiveProgressNotifier {
         }.getOrDefault(false)
     }
 
+    fun needsPromotedPermission(context: Context, mode: LiveProgressDisplayMode): Boolean {
+        return Build.VERSION.SDK_INT >= 36 &&
+            (mode == LiveProgressDisplayMode.NOW_BAR || mode == LiveProgressDisplayMode.DYNAMIC_ISLAND) &&
+            !canPostPromoted(context)
+    }
+
     fun openPromotedNotificationSettings(context: Context) {
         val promotedIntent = Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").apply {
             putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)

@@ -21,6 +21,7 @@ import com.notitia.app.domain.timetable.HolidayOverrideEngine
 import com.notitia.app.domain.timetable.TimetableCancellationEngine
 import com.notitia.app.domain.timetable.TimetableReplacementEngine
 import com.notitia.app.domain.appearance.AppIconSwitcher
+import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.AppUpdateNotifier
 import com.notitia.app.domain.update.AppUpdateWorker
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -138,8 +139,26 @@ class NotitiaApplication : Application() {
             runCatching { container.reminderScheduler.rescheduleAllPending() }
             runCatching { container.reminderScheduler.ensurePeriodicSweep() }
             runCatching {
+                val cutInternet = container.userPreferences.cutInternetAccess.first()
+                AppUpdateChecker.internetAccessBlocked = cutInternet
                 AppUpdateNotifier.ensureChannel(this@NotitiaApplication)
-                AppUpdateWorker.schedulePeriodicCheck(this@NotitiaApplication)
+                if (cutInternet) {
+                    AppUpdateWorker.cancelPeriodicCheck(this@NotitiaApplication)
+                } else {
+                    AppUpdateWorker.schedulePeriodicCheck(this@NotitiaApplication)
+                }
+            }
+            launch {
+                runCatching {
+                    container.userPreferences.cutInternetAccess.collect { blocked ->
+                        AppUpdateChecker.internetAccessBlocked = blocked
+                        if (blocked) {
+                            AppUpdateWorker.cancelPeriodicCheck(this@NotitiaApplication)
+                        } else {
+                            AppUpdateWorker.schedulePeriodicCheck(this@NotitiaApplication)
+                        }
+                    }
+                }
             }
             runCatching {
                 val pixelMode = container.userPreferences.pixelArtMode.first()

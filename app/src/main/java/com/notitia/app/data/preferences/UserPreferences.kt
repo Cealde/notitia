@@ -175,6 +175,7 @@ class UserPreferences(context: Context) {
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
         val DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag")
+        val CUT_INTERNET_ACCESS = booleanPreferencesKey("cut_internet_access")
 
         fun metadataKeyForBatch(batchId: String) =
             stringPreferencesKey("timetable_metadata_json_${batchId.uppercase()}")
@@ -534,6 +535,10 @@ class UserPreferences(context: Context) {
         prefs[Keys.DISMISSED_UPDATE_TAG]
     }
 
+    val cutInternetAccess: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.CUT_INTERNET_ACCESS] ?: false
+    }
+
     suspend fun setLiveProgressDisplayMode(mode: LiveProgressDisplayMode) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.LIVE_PROGRESS_BAR_MODE] = mode.name
@@ -553,6 +558,12 @@ class UserPreferences(context: Context) {
             } else {
                 prefs[Keys.DISMISSED_UPDATE_TAG] = tag
             }
+        }
+    }
+
+    suspend fun setCutInternetAccess(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.CUT_INTERNET_ACCESS] = enabled
         }
     }
 }

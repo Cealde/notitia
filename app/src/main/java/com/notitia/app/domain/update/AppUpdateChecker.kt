@@ -27,6 +27,7 @@ sealed class UpdateCheckResult {
     data class UpToDate(val currentVersion: String) : UpdateCheckResult()
     data class UpdateAvailable(val info: AppUpdateInfo) : UpdateCheckResult()
     data object NoReleasesYet : UpdateCheckResult()
+    data object InternetBlocked : UpdateCheckResult()
     data class Error(val message: String) : UpdateCheckResult()
 }
 
@@ -37,11 +38,17 @@ object AppUpdateChecker {
     const val RELEASES_PAGE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
     const val AUTO_CHECK_INTERVAL_MILLIS = 6L * 60L * 60L * 1000L // 6 hours
 
+    @Volatile
+    var internetAccessBlocked: Boolean = false
+
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun checkForUpdate(
         currentVersion: String = BuildConfig.VERSION_NAME
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
+        if (internetAccessBlocked) {
+            return@withContext UpdateCheckResult.InternetBlocked
+        }
         var conn: HttpURLConnection? = null
         try {
             val url = URL(LATEST_RELEASE_API_URL)
@@ -147,18 +154,20 @@ object AppUpdateChecker {
         return clean.split('.').map { seg -> seg.toIntOrNull() ?: 0 }
     }
 
-    fun openUpdateUrl(context: Context, info: AppUpdateInfo) {
+    fun openUpdateUrl(context: Context, info: AppUpdateInfo): Boolean {
+        if (internetAccessBlocked) return false
         val target = info.apkDownloadUrl ?: info.htmlUrl
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 
-    fun openReleasesPage(context: Context) {
+    fun openReleasesPage(context: Context): Boolean {
+        if (internetAccessBlocked) return false
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_PAGE_URL)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 }

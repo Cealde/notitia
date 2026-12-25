@@ -1,5 +1,25 @@
 package com.notitia.app.ui.navigation
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.notitia.app.domain.reminder.LiveProgressNotifier
+import com.notitia.app.ui.screens.PermissionRow
+import com.notitia.app.ui.screens.hasDndPolicyAccess
+import com.notitia.app.ui.screens.hasPostNotificationPermission
+import com.notitia.app.ui.screens.isIgnoringBatteryOptimizations
+import com.notitia.app.ui.screens.isNotificationListenerEnabled
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -168,18 +188,37 @@ fun NotitiaAppRoot(
     val pendingNav by NotitiaNotificationRouter.pendingNav.collectAsStateWithLifecycle()
     val overlayNotification by InAppNotificationCenter.current.collectAsStateWithLifecycle()
     val hasChosenBatch by container.userPreferences.hasChosenBatch.collectAsStateWithLifecycle(initialValue = null)
+    val cutInternetAccess by container.userPreferences.cutInternetAccess.collectAsStateWithLifecycle(initialValue = false)
+    val detectedPhoneBrand by container.userPreferences.detectedPhoneBrand.collectAsStateWithLifecycle(
+        initialValue = com.notitia.app.data.preferences.DetectedPhoneBrand.detectFromDevice()
+    )
     val coroutineScope = rememberCoroutineScope()
     val appContext = LocalContext.current
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showLivePermDialog by remember { mutableStateOf(false) }
+    var hasPromptedLivePermOnLaunch by remember { mutableStateOf(false) }
+    var settingsScrollTarget by remember { mutableStateOf<String?>(null) }
+    var onboardingPausedForSettings by remember { mutableStateOf(false) }
+    var onboardingStep by remember { mutableIntStateOf(0) }
+    var pendingBatch by remember { mutableStateOf(CseBatch.B) }
+    var batchManuallyPicked by remember { mutableStateOf(false) }
+    var rollInput by remember { mutableStateOf("") }
+    var nameInput by remember { mutableStateOf("") }
 
-    // Silent GitHub Releases auto-check on launch (throttled to once every 6 hours)
-    LaunchedEffect(hasChosenBatch) {
+    // Silent GitHub Releases auto-check on launch (throttled to once every 6 hours, blocked when Cut Internet Access is ON)
+    LaunchedEffect(hasChosenBatch, cutInternetAccess) {
         if (hasChosenBatch != true) return@LaunchedEffect
+        val blocked = container.userPreferences.cutInternetAccess.first()
+        AppUpdateChecker.internetAccessBlocked = blocked
+        if (blocked || cutInternetAccess) {
+            availableUpdate = null
+            return@LaunchedEffect
+        }
         val now = System.currentTimeMillis()
         val lastCheck = container.userPreferences.lastUpdateCheckMillis.first()
         if (now - lastCheck < AppUpdateChecker.AUTO_CHECK_INTERVAL_MILLIS) return@LaunchedEffect
         val result = AppUpdateChecker.checkForUpdate()
-        if (result !is UpdateCheckResult.Error) {
+        if (result !is UpdateCheckResult.Error && result !is UpdateCheckResult.InternetBlocked) {
             container.userPreferences.setLastUpdateCheckMillis(now)
         }
         if (result is UpdateCheckResult.UpdateAvailable) {
@@ -187,6 +226,16 @@ fun NotitiaAppRoot(
             if (result.info.tagName != dismissed) {
                 availableUpdate = result.info
             }
+        }
+    }
+
+    // Auto-ask for Live Notifications permission on launch when a live mode is enabled but permission isn't granted
+    LaunchedEffect(hasChosenBatch) {
+        if (hasChosenBatch != true || hasPromptedLivePermOnLaunch) return@LaunchedEffect
+        val mode = container.userPreferences.liveProgressDisplayMode.first()
+        if (LiveProgressNotifier.needsPromotedPermission(appContext, mode)) {
+            hasPromptedLivePermOnLaunch = true
+            showLivePermDialog = true
         }
     }
 
@@ -270,7 +319,11 @@ fun NotitiaAppRoot(
                 }
                 composable(NotitiaRoute.Settings.route) {
                     val vm: GroupsSettingsViewModel = viewModel(factory = GroupsSettingsViewModel.factory(container))
-                    GroupsSettingsScreen(viewModel = vm)
+                    GroupsSettingsScreen(
+                        viewModel = vm,
+                        scrollToSection = settingsScrollTarget,
+                        onScrollToSectionConsumed = { settingsScrollTarget = null }
+                    )
                 }
             }
         }
@@ -447,11 +500,74 @@ fun NotitiaAppRoot(
             )
         }
 
-        if (hasChosenBatch == false) {
-            var pendingBatch by remember { mutableStateOf(CseBatch.B) }
-            var batchManuallyPicked by remember { mutableStateOf(false) }
-            var rollInput by remember { mutableStateOf("") }
-            var nameInput by remember { mutableStateOf("") }
+        if (showLivePermDialog) {
+            AlertDialog(
+                onDismissRequest = { showLivePermDialog = false },
+                containerColor = palette.surface,
+                title = {
+                    Text(
+                        text = "Enable Live Notifications",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.primaryText
+                    )
+                },
+                text = {
+                    Text(
+                        text = "You have ${detectedPhoneBrand.featureLabel} turned on, so Notitia needs Android's Live Notifications permission to show your ongoing class countdown there. You can turn this off anytime in Settings.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary
+                    )
+                },
+                dismissButton = {
+                    MinimalTextButton(
+                        text = "Not Now",
+                        onClick = { showLivePermDialog = false }
+                    )
+                },
+                confirmButton = {
+                    MinimalButton(
+                        text = "Open Settings",
+                        onClick = {
+                            showLivePermDialog = false
+                            LiveProgressNotifier.openPromotedNotificationSettings(appContext)
+                        }
+                    )
+                }
+            )
+        }
+
+        if (hasChosenBatch == false && onboardingPausedForSettings) {
+            Surface(
+                color = palette.primarySoft,
+                shape = RoundedCornerShape(18.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+                    .zIndex(30f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Toggle Cut Internet Access above, then return to finish setup.",
+                        style = MaterialTheme.typography.bodySmall.copy(color = palette.primaryText),
+                        modifier = Modifier.weight(1f).padding(end = 10.dp)
+                    )
+                    MinimalButton(
+                        text = "Back to Setup",
+                        onClick = { onboardingPausedForSettings = false }
+                    )
+                }
+            }
+        }
+
+        if (hasChosenBatch == false && !onboardingPausedForSettings) {
             val (detectedBatchFromRoll, parsedRollNum) = remember(rollInput) {
                 RollNumberMatcher.normalizeUserRollInput(rollInput)
             }
@@ -459,6 +575,51 @@ fun NotitiaAppRoot(
                 CseBatch.fromId(detectedBatchFromRoll)
             } else {
                 pendingBatch
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(appContext)) }
+            var notifPermGranted by remember { mutableStateOf(hasPostNotificationPermission(appContext)) }
+            var promotedPermGranted by remember { mutableStateOf(LiveProgressNotifier.canPostPromoted(appContext)) }
+            var batteryUnrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(appContext)) }
+            var dndAllowed by remember { mutableStateOf(hasDndPolicyAccess(appContext)) }
+
+            val onboardNotifLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                notifPermGranted = granted
+            }
+
+            DisposableEffect(lifecycleOwner) {
+                val obs = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        listenerEnabled = isNotificationListenerEnabled(appContext)
+                        notifPermGranted = hasPostNotificationPermission(appContext)
+                        promotedPermGranted = LiveProgressNotifier.canPostPromoted(appContext)
+                        batteryUnrestricted = isIgnoringBatteryOptimizations(appContext)
+                        dndAllowed = hasDndPolicyAccess(appContext)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+
+            fun finishOnboarding() {
+                coroutineScope.launch {
+                    runCatching {
+                        val rollCodeToSave = if (parsedRollNum != null && detectedBatchFromRoll != null) {
+                            RollNumberMatcher.formatThreeDigitCode(detectedBatchFromRoll, parsedRollNum)
+                        } else {
+                            parsedRollNum?.toString()
+                        }
+                        container.userPreferences.ensurePhoneBrandDetectedOnce()
+                        container.timetableRepository.ensureBatchInitialized(effectiveBatch)
+                        container.userPreferences.setSelectedBatch(effectiveBatch, markChosen = true)
+                        container.userPreferences.setUserRollNumber(parsedRollNum, rollCodeToSave)
+                        container.userPreferences.setUserName(nameInput)
+                        container.reminderScheduler.rescheduleAllPending()
+                    }
+                }
             }
 
             Box(
@@ -479,99 +640,229 @@ fun NotitiaAppRoot(
                     shadowElevation = 10.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = 24.dp, vertical = 24.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
+                        modifier = Modifier
+                            .padding(22.dp)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Choose Batch, Name & Roll No.",
-                            style = MaterialTheme.typography.titleLarge
+                            text = "Step ${onboardingStep + 1} of 3",
+                            style = MaterialTheme.typography.labelSmall.copy(color = palette.primaryText)
                         )
-                        Text(
-                            text = "Select your S4 CSE section, your name, and your roll code (e.g. 123 or 212) so Notitia tracks mentions, tags, and roll alerts accurately. Changeable anytime in Settings.",
-                            style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CseBatch.entries.forEach { batch ->
-                                MinimalFilterPill(
-                                    label = batch.id,
-                                    selected = effectiveBatch == batch,
+                        when (onboardingStep) {
+                            0 -> {
+                                Text(
+                                    text = "Your Messages Stay Private",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text(
+                                    text = "Notitia reads incoming notifications on your phone so it can spot timetable changes, assignments, tests, and roll alerts from the WhatsApp groups you choose.",
+                                    style = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary)
+                                )
+                                Text(
+                                    text = "All processing happens completely on your device — none of your messages, contacts, or personal details are ever sent to, stored on, or shared with any server.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary)
+                                )
+                                Text(
+                                    text = "The only time Notitia ever uses the internet is to check GitHub for app updates. If you'd prefer zero internet access at all, you can turn on Cut Internet Access in Settings anytime (just switch it back off briefly when you want to check for or download an update).",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
+                                )
+                                MinimalTonalButton(
+                                    text = "Open Cut Internet Access Setting",
                                     onClick = {
-                                        batchManuallyPicked = true
-                                        pendingBatch = batch
+                                        onboardingPausedForSettings = true
+                                        settingsScrollTarget = "cut_internet_access"
+                                        navigateTo(NotitiaRoute.Settings)
                                     },
-                                    modifier = Modifier.weight(1f)
+                                    containerColor = palette.primarySoft,
+                                    contentColor = palette.primaryText,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                MinimalButton(
+                                    text = "I Understand, Continue",
+                                    onClick = { onboardingStep = 1 },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            1 -> {
+                                Text(
+                                    text = "Choose Batch, Name & Roll No.",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text(
+                                    text = "Select your S4 CSE section, your name, and your roll code (e.g. 123 or 212) so Notitia tracks mentions, tags, and roll alerts accurately. Changeable anytime in Settings.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CseBatch.entries.forEach { batch ->
+                                        MinimalFilterPill(
+                                            label = batch.id,
+                                            selected = effectiveBatch == batch,
+                                            onClick = {
+                                                batchManuallyPicked = true
+                                                pendingBatch = batch
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${effectiveBatch.className} · Default Room ${effectiveBatch.defaultRoom}",
+                                    style = MaterialTheme.typography.labelMedium.copy(color = palette.primaryText)
+                                )
+                                NotitiaTextField(
+                                    value = nameInput,
+                                    onValueChange = { nameInput = it },
+                                    label = { Text("Your Name (for @tags & mentions)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(
+                                        capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                NotitiaTextField(
+                                    value = rollInput,
+                                    onValueChange = { raw ->
+                                        if (raw.length <= 5 && raw.all { it.isDigit() }) {
+                                            rollInput = raw
+                                        }
+                                    },
+                                    label = { Text("Roll Number (e.g. 123 or 212)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (parsedRollNum != null) {
+                                    val codePreview = if (detectedBatchFromRoll != null) {
+                                        RollNumberMatcher.formatThreeDigitCode(detectedBatchFromRoll, parsedRollNum)
+                                    } else {
+                                        parsedRollNum.toString()
+                                    }
+                                    Text(
+                                        text = if (detectedBatchFromRoll != null) {
+                                            "Roll $codePreview · AM.SC.U4CSE25$codePreview (Batch $detectedBatchFromRoll)"
+                                        } else {
+                                            "Roll $codePreview (tip: enter 3-digit code like 123 / 212 for AM.SC.U4CSE25xxx matching)"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MinimalTextButton(
+                                        text = "Back",
+                                        onClick = { onboardingStep = 0 }
+                                    )
+                                    MinimalButton(
+                                        text = "Next: Permissions",
+                                        enabled = rollInput.isBlank() || parsedRollNum != null,
+                                        onClick = { onboardingStep = 2 },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            else -> {
+                                Text(
+                                    text = "A Few Permissions to Help",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text(
+                                    text = "To keep your timetable, alerts, and live class bar working smoothly, Notitia needs a few Android permissions. Each one only powers features right on your phone, and you can turn off or revoke any of them anytime — especially if you aren't using the app for a while.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
+                                )
+                                PermissionRow(
+                                    title = "Notification Access",
+                                    subtitle = if (listenerEnabled) "Enabled — reads only watched WhatsApp groups" else "Needed to spot class changes & deadlines from watched groups",
+                                    isGranted = listenerEnabled,
+                                    actionLabel = if (listenerEnabled) "On" else "Enable",
+                                    onAction = {
+                                        runCatching {
+                                            appContext.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }
+                                    }
+                                )
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                                    PermissionRow(
+                                        title = "Alerts & Reminders",
+                                        subtitle = if (notifPermGranted) "Allowed" else "Needed for deadline, test, and class-change alerts",
+                                        isGranted = notifPermGranted,
+                                        actionLabel = if (notifPermGranted) "On" else "Allow",
+                                        onAction = {
+                                            onboardNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    )
+                                }
+                                if (Build.VERSION.SDK_INT >= 36) {
+                                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                                    PermissionRow(
+                                        title = "Live Notifications",
+                                        subtitle = if (promotedPermGranted) "Allowed for ${detectedPhoneBrand.featureLabel}" else "Optional: shows your live class countdown in ${detectedPhoneBrand.featureLabel}",
+                                        isGranted = promotedPermGranted,
+                                        actionLabel = if (promotedPermGranted) "On" else "Enable",
+                                        onAction = {
+                                            LiveProgressNotifier.openPromotedNotificationSettings(appContext)
+                                        }
+                                    )
+                                }
+                                HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                                PermissionRow(
+                                    title = "Unrestricted Battery",
+                                    subtitle = if (batteryUnrestricted) "Allowed" else "Recommended so reminders fire reliably in the background",
+                                    isGranted = batteryUnrestricted,
+                                    actionLabel = if (batteryUnrestricted) "On" else "Allow",
+                                    onAction = {
+                                        runCatching {
+                                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                                data = Uri.parse("package:${appContext.packageName}")
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            appContext.startActivity(intent)
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                                PermissionRow(
+                                    title = "Do Not Disturb Bypass",
+                                    subtitle = if (dndAllowed) "Allowed" else "Optional: lets urgent alerts ring even in DND mode",
+                                    isGranted = dndAllowed,
+                                    actionLabel = if (dndAllowed) "On" else "Allow",
+                                    onAction = {
+                                        runCatching {
+                                            appContext.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        }
+                                    }
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MinimalTextButton(
+                                        text = "Back",
+                                        onClick = { onboardingStep = 1 }
+                                    )
+                                    MinimalButton(
+                                        text = "Finish & Open Notitia",
+                                        onClick = ::finishOnboarding,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                MinimalTextButton(
+                                    text = "Skip for now (set up later in Settings)",
+                                    onClick = ::finishOnboarding,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally)
                                 )
                             }
                         }
-                        Text(
-                            text = "${effectiveBatch.className} · Default Room ${effectiveBatch.defaultRoom}",
-                            style = MaterialTheme.typography.labelMedium.copy(color = palette.primaryText)
-                        )
-                        NotitiaTextField(
-                            value = nameInput,
-                            onValueChange = { nameInput = it },
-                            label = { Text("Your Name (for @tags & mentions)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        NotitiaTextField(
-                            value = rollInput,
-                            onValueChange = { raw ->
-                                if (raw.length <= 5 && raw.all { it.isDigit() }) {
-                                    rollInput = raw
-                                }
-                            },
-                            label = { Text("Roll Number (e.g. 123 or 212)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (parsedRollNum != null) {
-                            val codePreview = if (detectedBatchFromRoll != null) {
-                                RollNumberMatcher.formatThreeDigitCode(detectedBatchFromRoll, parsedRollNum)
-                            } else {
-                                parsedRollNum.toString()
-                            }
-                            Text(
-                                text = if (detectedBatchFromRoll != null) {
-                                    "Roll $codePreview · AM.SC.U4CSE25$codePreview (Batch $detectedBatchFromRoll)"
-                                } else {
-                                    "Roll $codePreview (tip: enter 3-digit code like 123 / 212 for AM.SC.U4CSE25xxx matching)"
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
-                            )
-                        }
-                        MinimalButton(
-                            text = "Continue",
-                            enabled = rollInput.isBlank() || parsedRollNum != null,
-                            onClick = {
-                                coroutineScope.launch {
-                                    runCatching {
-                                        val rollCodeToSave = if (parsedRollNum != null && detectedBatchFromRoll != null) {
-                                            RollNumberMatcher.formatThreeDigitCode(detectedBatchFromRoll, parsedRollNum)
-                                        } else {
-                                            parsedRollNum?.toString()
-                                        }
-                                        container.userPreferences.ensurePhoneBrandDetectedOnce()
-                                        container.timetableRepository.ensureBatchInitialized(effectiveBatch)
-                                        container.userPreferences.setSelectedBatch(effectiveBatch, markChosen = true)
-                                        container.userPreferences.setUserRollNumber(parsedRollNum, rollCodeToSave)
-                                        container.userPreferences.setUserName(nameInput)
-                                        container.reminderScheduler.rescheduleAllPending()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
                 }
             }

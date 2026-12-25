@@ -20,6 +20,11 @@ class AppUpdateWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? NotitiaApplication ?: return Result.success()
         val prefs = app.container.userPreferences
+        val blocked = prefs.cutInternetAccess.first()
+        AppUpdateChecker.internetAccessBlocked = blocked
+        if (blocked) {
+            return Result.success()
+        }
         val dismissedTag = prefs.dismissedUpdateTag.first()
 
         return when (val result = AppUpdateChecker.checkForUpdate()) {
@@ -31,8 +36,11 @@ class AppUpdateWorker(
                 Result.success()
             }
             is UpdateCheckResult.UpToDate,
-            is UpdateCheckResult.NoReleasesYet -> {
-                prefs.setLastUpdateCheckMillis(System.currentTimeMillis())
+            is UpdateCheckResult.NoReleasesYet,
+            is UpdateCheckResult.InternetBlocked -> {
+                if (result !is UpdateCheckResult.InternetBlocked) {
+                    prefs.setLastUpdateCheckMillis(System.currentTimeMillis())
+                }
                 Result.success()
             }
             is UpdateCheckResult.Error -> Result.retry()
@@ -43,6 +51,10 @@ class AppUpdateWorker(
         private const val UNIQUE_WORK_NAME = "notitia_github_update_check"
 
         fun schedulePeriodicCheck(context: Context) {
+            if (AppUpdateChecker.internetAccessBlocked) {
+                cancelPeriodicCheck(context)
+                return
+            }
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -54,6 +66,10 @@ class AppUpdateWorker(
                 ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
+        }
+
+        fun cancelPeriodicCheck(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
         }
     }
 }

@@ -1,0 +1,2085 @@
+package com.notitia.app.ui.screens
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.notitia.app.BuildConfig
+import com.notitia.app.MainActivity
+import com.notitia.app.R
+import com.notitia.app.domain.security.AppLockHelper
+import com.notitia.app.domain.update.AppUpdateChecker
+import com.notitia.app.domain.update.AppUpdateInfo
+import com.notitia.app.domain.update.UpdateCheckResult
+import kotlinx.coroutines.launch
+import com.notitia.app.ui.components.InAppNotificationCenter
+import com.notitia.app.data.local.TimetableSlotEntity
+import com.notitia.app.data.local.WatchedGroupEntity
+import com.notitia.app.data.preferences.CseBatch
+import com.notitia.app.data.preferences.FeedSwipeDefault
+import com.notitia.app.data.preferences.LiveProgressDisplayMode
+import com.notitia.app.data.preferences.UserPreferences
+import com.notitia.app.data.preferences.VibrationStyle
+import com.notitia.app.domain.reminder.DeadlineReminderScheduler
+import com.notitia.app.domain.reminder.DeviceSoundOption
+import com.notitia.app.domain.reminder.SilentModeSoundPlayer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.notitia.app.domain.timetable.ElectiveCatalog
+import com.notitia.app.domain.timetable.RollNumberMatcher
+import com.notitia.app.domain.timetable.SubjectMatcher
+import com.notitia.app.service.WhatsAppListenerService
+import com.notitia.app.ui.components.MinimalButton
+import com.notitia.app.ui.components.MinimalFilterPill
+import com.notitia.app.ui.components.MinimalTextButton
+import com.notitia.app.ui.components.MinimalTonalButton
+import com.notitia.app.ui.components.NotitiaCard
+import com.notitia.app.ui.components.NotitiaSwitch
+import com.notitia.app.ui.components.NotitiaTextField
+import com.notitia.app.ui.components.PixelIcon
+import com.notitia.app.ui.components.PixelSlider
+import com.notitia.app.ui.components.SectionHeader
+import com.notitia.app.ui.theme.NotitiaColors
+import com.notitia.app.ui.theme.ThemeMode
+import kotlin.math.abs
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@SuppressLint("BatteryLife")
+@Composable
+fun GroupsSettingsScreen(
+    viewModel: GroupsSettingsViewModel,
+    modifier: Modifier = Modifier
+) {
+    val palette = NotitiaColors.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val clipboard = LocalClipboardManager.current
+
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val pixelArtMode by viewModel.pixelArtMode.collectAsStateWithLifecycle()
+    val selectedElectiveId by viewModel.selectedElectiveId.collectAsStateWithLifecycle()
+    val reminderLeadHours by viewModel.reminderLeadHours.collectAsStateWithLifecycle()
+    val normalReminderEnabled by viewModel.normalReminderEnabled.collectAsStateWithLifecycle()
+    val normalNotificationSoundUri by viewModel.normalNotificationSoundUri.collectAsStateWithLifecycle()
+    val normalVibrationStyle by viewModel.normalVibrationStyle.collectAsStateWithLifecycle()
+    val emergencyAlertEnabled by viewModel.emergencyAlertEnabled.collectAsStateWithLifecycle()
+    val emergencyAlertHours by viewModel.emergencyAlertHours.collectAsStateWithLifecycle()
+    val emergencyVibrationStyle by viewModel.emergencyVibrationStyle.collectAsStateWithLifecycle()
+    val classCancelledAlertEnabled by viewModel.classCancelledAlertEnabled.collectAsStateWithLifecycle()
+    val timetableVibrationStyle by viewModel.timetableVibrationStyle.collectAsStateWithLifecycle()
+    val normalSoundInSilentEnabled by viewModel.normalSoundInSilentEnabled.collectAsStateWithLifecycle()
+    val emergencySoundInSilentEnabled by viewModel.emergencySoundInSilentEnabled.collectAsStateWithLifecycle()
+    val timetableSoundInSilentEnabled by viewModel.timetableSoundInSilentEnabled.collectAsStateWithLifecycle()
+    val feedSwipeDefault by viewModel.feedSwipeDefault.collectAsStateWithLifecycle()
+    val timetableSlots by viewModel.timetableSlots.collectAsStateWithLifecycle()
+    val selectedBatch by viewModel.selectedBatch.collectAsStateWithLifecycle()
+    val userRollNumber by viewModel.userRollNumber.collectAsStateWithLifecycle()
+    val userRollCode by viewModel.userRollCode.collectAsStateWithLifecycle()
+    val userName by viewModel.userName.collectAsStateWithLifecycle()
+    val detectedPhoneBrand by viewModel.detectedPhoneBrand.collectAsStateWithLifecycle()
+    val morningBringReminderEnabled by viewModel.morningBringReminderEnabled.collectAsStateWithLifecycle()
+    val liveProgressDisplayMode by viewModel.liveProgressDisplayMode.collectAsStateWithLifecycle()
+    val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
+    val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
+
+    var deviceSoundOptions by remember {
+        mutableStateOf(listOf(DeviceSoundOption("Duo Blip (Default)", UserPreferences.SOUND_DUO_BLIP)))
+    }
+    LaunchedEffect(Unit) {
+        deviceSoundOptions = withContext(Dispatchers.IO) {
+            SilentModeSoundPlayer.queryDeviceNotificationSounds(context)
+        }
+    }
+
+    var listenerEnabled by remember { mutableStateOf(isNotificationListenerEnabled(context)) }
+    var batteryIgnored by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    var notifPermissionGranted by remember { mutableStateOf(hasPostNotificationPermission(context)) }
+    var dndPolicyGranted by remember { mutableStateOf(hasDndPolicyAccess(context)) }
+
+    var showAddGroupDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var showSimulatorDialog by remember { mutableStateOf(false) }
+    var showElectiveMenu by remember { mutableStateOf(false) }
+    var showSoundMenu by remember { mutableStateOf(false) }
+    var showCustomHoursDialog by remember { mutableStateOf(false) }
+    var showCustomEmergencyHoursDialog by remember { mutableStateOf(false) }
+    var showModifyHourDialog by remember { mutableStateOf(false) }
+    var groupsExpanded by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notifPermissionGranted = granted
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                listenerEnabled = isNotificationListenerEnabled(context)
+                batteryIgnored = isIgnoringBatteryOptimizations(context)
+                notifPermissionGranted = hasPostNotificationPermission(context)
+                dndPolicyGranted = hasDndPolicyAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = 112.dp)
+    ) {
+        item {
+            SectionHeader(
+                title = "Settings",
+                subtitle = "Watched groups, permissions, electives, alerts, and timetable hours"
+            )
+        }
+
+        // 1. Watched WhatsApp Groups (on top of Permissions)
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Watched WhatsApp Groups", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "New groups appear automatically when they notify; toggle on to inspect contents",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                MinimalTonalButton(
+                    text = "+ Add",
+                    onClick = { showAddGroupDialog = true },
+                    containerColor = palette.primarySoft,
+                    contentColor = palette.primaryText
+                )
+            }
+        }
+
+        if (groups.isEmpty()) {
+            item {
+                Surface(
+                    color = palette.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Text(
+                        text = "No groups yet. Turn on Notification Access below so your WhatsApp groups appear here automatically, or tap + Add.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            val visibleGroups = if (groupsExpanded || groups.size <= 3) groups else groups.take(3)
+            items(visibleGroups, key = { it.groupName }) { group ->
+                Box(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
+                        placementSpec = tween(350)
+                    )
+                ) {
+                    WatchedGroupCard(
+                        group = group,
+                        onToggle = { enabled -> viewModel.toggleGroupEnabled(group.groupName, enabled) },
+                        onMapSubject = { subject -> viewModel.setMappedSubject(group.groupName, subject) },
+                        onRemove = { viewModel.deleteGroup(group.groupName) }
+                    )
+                }
+            }
+            if (groups.size > 3) {
+                item(key = "groups_expand_toggle") {
+                    MinimalTonalButton(
+                        text = if (groupsExpanded) {
+                            "Show Fewer Groups"
+                        } else {
+                            "Show All ${groups.size} Groups (${groups.size - 3} more)"
+                        },
+                        onClick = { groupsExpanded = !groupsExpanded },
+                        containerColor = palette.primarySoft,
+                        contentColor = palette.primaryText,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // 2. Appearance + Feed Swipe + Elective + Reminder Lead Hours Card (in the middle)
+        item {
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Dark Mode Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(text = "Appearance", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Light Themes",
+                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textSecondary)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeMode.entries.filter { !it.isDark }.forEach { mode ->
+                                MinimalFilterPill(
+                                    label = mode.label,
+                                    selected = themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) }
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Dark Themes",
+                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textSecondary)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeMode.entries.filter { it.isDark }.forEach { mode ->
+                                MinimalFilterPill(
+                                    label = mode.label,
+                                    selected = themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) }
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Default Feed Swipe Target Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = "Default Feed Swipe Mode", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Choose whether swiping in Feed defaults to Categories or WhatsApp Groups (double-tap Feed anytime to toggle).",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FeedSwipeDefault.entries.forEach { mode ->
+                                MinimalFilterPill(
+                                    label = mode.label,
+                                    selected = feedSwipeDefault == mode,
+                                    onClick = { viewModel.setFeedSwipeDefault(mode) }
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Biometric / Device Password App Lock (Google Pay style)
+                    val deviceCanLock = remember(context) { AppLockHelper.canAuthenticate(context) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(text = "Biometric / Password App Lock", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (deviceCanLock) {
+                                    "Require fingerprint, face unlock, PIN, or password to open Notitia."
+                                } else {
+                                    "Set up a fingerprint, PIN, pattern, or password in phone settings first."
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        NotitiaSwitch(
+                            checked = appLockEnabled,
+                            onCheckedChange = { wantEnabled ->
+                                val activity = AppLockHelper.findFragmentActivity(context)
+                                if (activity == null) {
+                                    InAppNotificationCenter.show("Unable to launch authentication prompt")
+                                    return@NotitiaSwitch
+                                }
+                                if (wantEnabled && !AppLockHelper.canAuthenticate(context)) {
+                                    InAppNotificationCenter.show("Enable a phone PIN, password, or biometric first")
+                                    return@NotitiaSwitch
+                                }
+                                val host = activity as? MainActivity
+                                AppLockHelper.authenticate(
+                                    activity = activity,
+                                    title = if (wantEnabled) "Enable App Lock" else "Disable App Lock",
+                                    subtitle = if (wantEnabled) {
+                                        "Verify with biometric or device password"
+                                    } else {
+                                        "Verify to turn off Notitia app lock"
+                                    },
+                                    onStartPrompt = { host?.setExternalAuthInProgress(true) },
+                                    onFinishPrompt = { host?.setExternalAuthInProgress(false) },
+                                    onSuccess = {
+                                        viewModel.setAppLockEnabled(wantEnabled)
+                                        if (wantEnabled) {
+                                            host?.markUnlockedFromSettings()
+                                        }
+                                        InAppNotificationCenter.show(
+                                            if (wantEnabled) "App lock enabled" else "App lock disabled"
+                                        )
+                                    },
+                                    onErrorOrCancel = { msg ->
+                                        if (!msg.isNullOrBlank()) {
+                                            InAppNotificationCenter.show(msg)
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Free Elective Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = "My Free Elective I", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Replaces Free Elective slots with your elective code and fades out unused slots.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        val currentElective = ElectiveCatalog.findById(selectedElectiveId)
+                        Box {
+                            MinimalTonalButton(
+                                text = currentElective?.let {
+                                    "${it.code} · ${it.shortTitle} (${it.room})"
+                                } ?: "Choose Elective (Default: Free Elective)",
+                                onClick = { showElectiveMenu = true },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            DropdownMenu(
+                                expanded = showElectiveMenu,
+                                onDismissRequest = { showElectiveMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("None (Keep Free Elective)") },
+                                    onClick = {
+                                        viewModel.selectElective(null)
+                                        showElectiveMenu = false
+                                    }
+                                )
+                                ElectiveCatalog.options.forEach { opt ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(
+                                                    text = "${opt.code} · ${opt.title}",
+                                                    style = MaterialTheme.typography.labelLarge
+                                                )
+                                                Text(
+                                                    text = "${opt.faculty} · Room ${opt.room} · ${opt.slotSummary()}",
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            viewModel.selectElective(opt.id)
+                                            showElectiveMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Normal Deadline Notification Toggle, Lead Time, Sound & Vibration Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Normal Deadline Reminders (${DeadlineReminderScheduler.formatHoursCompact(reminderLeadHours)})",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Notify before assignments are due.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            NotitiaSwitch(
+                                checked = normalReminderEnabled,
+                                onCheckedChange = { viewModel.setNormalReminderEnabled(it) },
+                                checkedTrackColor = palette.primary
+                            )
+                        }
+
+                        if (normalReminderEnabled) {
+                            val presets = listOf(0.5f, 3f, 6f, 12f, 24f, 48f)
+                            val isCustom = presets.none { abs(it - reminderLeadHours) < 0.005f }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                presets.forEach { h ->
+                                    MinimalFilterPill(
+                                        label = DeadlineReminderScheduler.formatHoursCompact(h),
+                                        selected = abs(reminderLeadHours - h) < 0.005f,
+                                        onClick = { viewModel.setReminderLeadHours(h) }
+                                    )
+                                }
+                                MinimalFilterPill(
+                                    label = if (isCustom) "Custom (${DeadlineReminderScheduler.formatHoursCompact(reminderLeadHours)})" else "Custom",
+                                    selected = isCustom,
+                                    onClick = { showCustomHoursDialog = true }
+                                )
+                            }
+
+                            // Normal Notification Sound Dropdown (Duo Blip default + phone notification tones)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Normal Notification Sound",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                val soundLabel = SilentModeSoundPlayer.resolveNormalSoundLabel(
+                                    normalNotificationSoundUri,
+                                    deviceSoundOptions
+                                )
+                                Box {
+                                    MinimalTonalButton(
+                                        text = soundLabel,
+                                        onClick = { showSoundMenu = true },
+                                        containerColor = palette.primarySoft,
+                                        contentColor = palette.primaryText,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    DropdownMenu(
+                                        expanded = showSoundMenu,
+                                        onDismissRequest = { showSoundMenu = false }
+                                    ) {
+                                        deviceSoundOptions.forEach { opt ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = opt.title,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            color = if (opt.uriString == normalNotificationSoundUri) {
+                                                                palette.primaryText
+                                                            } else {
+                                                                palette.textPrimary
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onClick = {
+                                                    viewModel.setNormalNotificationSoundUri(context, opt.uriString, opt.title)
+                                                    showSoundMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            VibrationStyleSelector(
+                                title = "Normal Deadline Vibration",
+                                selected = normalVibrationStyle,
+                                onSelect = { style ->
+                                    viewModel.setNormalVibrationStyle(style)
+                                    SilentModeSoundPlayer.vibrateWithStyle(context, style, isEmergency = false, forcePreview = true)
+                                }
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Play in Silent / Vibrate",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                )
+                                NotitiaSwitch(
+                                checked = normalSoundInSilentEnabled,
+                                onCheckedChange = { viewModel.setNormalSoundInSilentEnabled(it) },
+                                checkedTrackColor = palette.primary
+                            )
+                            }
+
+                            MinimalTonalButton(
+                                text = "Test Normal Reminder & Sound",
+                                onClick = {
+                                    triggerTestNormalNotification(
+                                        context = context,
+                                        soundSelection = normalNotificationSoundUri,
+                                        vibrationStyle = normalVibrationStyle,
+                                        soundInSilent = normalSoundInSilentEnabled,
+                                        leadHours = reminderLeadHours
+                                    )
+                                },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Emergency Assignment Alert Toggle + Custom Hours + Sound Test
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Emergency ${DeadlineReminderScheduler.formatHoursCompact(emergencyAlertHours)} Assignment Alert",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Sends an emergency notification when an assignment is ${DeadlineReminderScheduler.formatDurationPhrase(emergencyAlertHours)} before its submission deadline, and it hasn't been marked as completed.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            NotitiaSwitch(
+                                checked = emergencyAlertEnabled,
+                                onCheckedChange = { viewModel.setEmergencyAlertEnabled(it) },
+                                checkedTrackColor = palette.danger
+                            )
+                        }
+                        if (emergencyAlertEnabled) {
+                            val emergencyPresets = listOf(0.5f, 1f, 2f, 3f, 6f)
+                            val isEmergencyCustom = emergencyPresets.none { abs(it - emergencyAlertHours) < 0.005f }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                emergencyPresets.forEach { h ->
+                                    MinimalFilterPill(
+                                        label = DeadlineReminderScheduler.formatHoursCompact(h),
+                                        selected = abs(emergencyAlertHours - h) < 0.005f,
+                                        onClick = { viewModel.setEmergencyAlertHours(h) }
+                                    )
+                                }
+                                MinimalFilterPill(
+                                    label = if (isEmergencyCustom) "Custom (${DeadlineReminderScheduler.formatHoursCompact(emergencyAlertHours)})" else "Custom",
+                                    selected = isEmergencyCustom,
+                                    onClick = { showCustomEmergencyHoursDialog = true }
+                                )
+                            }
+                            VibrationStyleSelector(
+                                title = "Emergency Alert Vibration",
+                                selected = emergencyVibrationStyle,
+                                onSelect = { style ->
+                                    viewModel.setEmergencyVibrationStyle(style)
+                                    SilentModeSoundPlayer.vibrateWithStyle(context, style, isEmergency = true, forcePreview = true)
+                                }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Play in Silent / Vibrate",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                )
+                                NotitiaSwitch(
+                                checked = emergencySoundInSilentEnabled,
+                                onCheckedChange = { viewModel.setEmergencySoundInSilentEnabled(it) },
+                                checkedTrackColor = palette.danger
+                            )
+                            }
+                            MinimalTonalButton(
+                                text = "Test Emergency Notification & Sound",
+                                onClick = {
+                                    triggerTestEmergencyNotification(
+                                        context = context,
+                                        soundInSilent = emergencySoundInSilentEnabled,
+                                        emergencyHours = emergencyAlertHours,
+                                        vibrationStyle = emergencyVibrationStyle
+                                    )
+                                },
+                                containerColor = palette.dangerSoft,
+                                contentColor = palette.danger,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Class Cancelled (Current Day) Alert Toggle + Sound Test
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Timetable Change Alerts (Today)",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Sends a chime alert when classes are cancelled, moved, or added for today.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            NotitiaSwitch(
+                                checked = classCancelledAlertEnabled,
+                                onCheckedChange = { viewModel.setClassCancelledAlertEnabled(it) },
+                                checkedTrackColor = palette.primary
+                            )
+                        }
+                        if (classCancelledAlertEnabled) {
+                            VibrationStyleSelector(
+                                title = "Timetable Alert Vibration",
+                                selected = timetableVibrationStyle,
+                                onSelect = { style ->
+                                    viewModel.setTimetableVibrationStyle(style)
+                                    SilentModeSoundPlayer.vibrateWithStyle(context, style, isEmergency = false, forcePreview = true)
+                                }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Play in Silent / Vibrate",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                )
+                                NotitiaSwitch(
+                                checked = timetableSoundInSilentEnabled,
+                                onCheckedChange = { viewModel.setTimetableSoundInSilentEnabled(it) },
+                                checkedTrackColor = palette.primary
+                            )
+                            }
+                            MinimalTonalButton(
+                                text = "Test Timetable Alert Chime",
+                                onClick = {
+                                    triggerTestClassCancelledNotification(
+                                        context = context,
+                                        soundInSilent = timetableSoundInSilentEnabled,
+                                        vibrationStyle = timetableVibrationStyle
+                                    )
+                                },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Silent 6 AM Morning Bring Copies / Laptop Reminders
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = "6 AM Necessities Reminder",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Sends a notification for viewing before class to check for any items such as lab manuals, records, copies or laptops to bring on that day",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        NotitiaSwitch(
+                                checked = morningBringReminderEnabled,
+                                onCheckedChange = { viewModel.setMorningBringReminderEnabled(it) },
+                                checkedTrackColor = palette.primary
+                            )
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Live Lock Screen / Auto-Detected Brand Capsule Progress Bar
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val brandMode = detectedPhoneBrand.preferredMode
+                        val isBrandModeActive = liveProgressDisplayMode == LiveProgressDisplayMode.NOW_BAR ||
+                            liveProgressDisplayMode == LiveProgressDisplayMode.DYNAMIC_ISLAND
+                        val activeDesc = when {
+                            liveProgressDisplayMode == LiveProgressDisplayMode.OFF -> LiveProgressDisplayMode.OFF.description
+                            liveProgressDisplayMode == LiveProgressDisplayMode.LOCK_SCREEN -> LiveProgressDisplayMode.LOCK_SCREEN.description
+                            else -> detectedPhoneBrand.featureDescription
+                        }
+                        Text(
+                            text = "Lock Screen & ${detectedPhoneBrand.featureLabel}",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = activeDesc,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MinimalFilterPill(
+                                label = "Off",
+                                selected = liveProgressDisplayMode == LiveProgressDisplayMode.OFF,
+                                onClick = { viewModel.setLiveProgressDisplayMode(context, LiveProgressDisplayMode.OFF) }
+                            )
+                            MinimalFilterPill(
+                                label = "Lock Screen",
+                                selected = liveProgressDisplayMode == LiveProgressDisplayMode.LOCK_SCREEN,
+                                onClick = { viewModel.setLiveProgressDisplayMode(context, LiveProgressDisplayMode.LOCK_SCREEN) }
+                            )
+                            MinimalFilterPill(
+                                label = detectedPhoneBrand.featureLabel,
+                                selected = isBrandModeActive,
+                                onClick = { viewModel.setLiveProgressDisplayMode(context, brandMode) }
+                            )
+                        }
+                        if (isBrandModeActive) {
+                            val promotedAllowed = remember(liveProgressDisplayMode) {
+                                com.notitia.app.domain.reminder.LiveProgressNotifier.canPostPromoted(context)
+                            }
+                            if (android.os.Build.VERSION.SDK_INT >= 36) {
+                                Text(
+                                    text = if (promotedAllowed) {
+                                        "Live Notifications permission granted for ${detectedPhoneBrand.featureLabel}."
+                                    } else {
+                                        "Allow Live Notifications for Notitia so it can appear in ${detectedPhoneBrand.featureLabel}."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = if (promotedAllowed) palette.success else palette.textSecondary
+                                    )
+                                )
+                            }
+                            MinimalTonalButton(
+                                text = "Open Live Notifications Settings",
+                                onClick = {
+                                    com.notitia.app.domain.reminder.LiveProgressNotifier.openPromotedNotificationSettings(context)
+                                },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // 3. Permissions Card (below Appearance)
+        item {
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(text = "Permissions", style = MaterialTheme.typography.titleMedium)
+
+                    PermissionRow(
+                        title = "WhatsApp Notification Access",
+                        subtitle = if (listenerEnabled) "Active — listening for selected groups" else "Required to read WhatsApp group notifications",
+                        isGranted = listenerEnabled,
+                        actionLabel = if (listenerEnabled) "Open" else "Enable",
+                        onAction = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            }
+                        }
+                    )
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                        PermissionRow(
+                            title = "Assignment Deadline Alerts",
+                            subtitle = if (notifPermissionGranted) "Allowed" else "Allow notifications for deadline reminders",
+                            isGranted = notifPermissionGranted,
+                            actionLabel = if (notifPermissionGranted) "Allowed" else "Allow",
+                            onAction = {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                    PermissionRow(
+                        title = "Background Battery Exemption",
+                        subtitle = if (batteryIgnored) "Unrestricted background execution" else "Recommended so listener & reminders stay reliable",
+                        isGranted = batteryIgnored,
+                        actionLabel = if (batteryIgnored) "Done" else "Allow",
+                        onAction = {
+                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            runCatching { context.startActivity(intent) }
+                        }
+                    )
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                    PermissionRow(
+                        title = "Do Not Disturb Bypass Access",
+                        subtitle = if (dndPolicyGranted) "Allowed for urgent/silent-mode sound overrides" else "Optional: helps alerts ring during Do Not Disturb",
+                        isGranted = dndPolicyGranted,
+                        actionLabel = if (dndPolicyGranted) "Allowed" else "Allow",
+                        onAction = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                            }
+                        }
+                    )
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                    MinimalTonalButton(
+                        text = "Rescan Stored WhatsApp Notifications",
+                        onClick = { viewModel.rescanWhatsAppNotifications() },
+                        containerColor = palette.primarySoft,
+                        contentColor = palette.primaryText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // 4. Timetable Hours Editor (ONLY in Settings) & Tools
+        item {
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(text = "Timetable Hours & Tools", style = MaterialTheme.typography.titleMedium)
+
+                    MinimalButton(
+                        text = "Modify Timetable Hours",
+                        onClick = { showModifyHourDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MinimalTonalButton(
+                            text = "Export JSON",
+                            onClick = { viewModel.loadExportJson() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MinimalTonalButton(
+                            text = "Import JSON",
+                            onClick = { showImportDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MinimalTonalButton(
+                            text = "Reset Default",
+                            onClick = { viewModel.resetTimetableToDefault() },
+                            containerColor = palette.dangerSoft,
+                            contentColor = palette.danger,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MinimalTonalButton(
+                            text = "Test Classifier",
+                            onClick = { showSimulatorDialog = true },
+                            containerColor = palette.primarySoft,
+                            contentColor = palette.primaryText,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // 5. Class Batch Selector at the bottom of Settings (isolated timetable + messages per batch)
+        item {
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Class Batch · ${selectedBatch.className} (${selectedBatch.defaultRoom})",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Each batch keeps its own fresh timetable, messages, and deadlines.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CseBatch.entries.forEach { batch ->
+                            MinimalFilterPill(
+                                label = batch.label,
+                                selected = selectedBatch == batch,
+                                onClick = { viewModel.setSelectedBatch(batch) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    var nameDraft by remember(userName) { mutableStateOf(userName) }
+                    Text(
+                        text = "Your Name",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = if (userName.isNotBlank()) {
+                            "Active: $userName · Messages tagging or mentioning your name appear in Important to You"
+                        } else {
+                            "Enter your name so @tags or messages mentioning you stand out"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NotitiaTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it },
+                            label = { Text("Name (e.g. Karan)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        MinimalTonalButton(
+                            text = "Save Name",
+                            onClick = { viewModel.setUserNameInput(nameDraft) },
+                            containerColor = palette.primarySoft,
+                            contentColor = palette.primaryText
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    var rollDraft by remember(userRollCode, userRollNumber) {
+                        mutableStateOf(userRollCode ?: userRollNumber?.toString().orEmpty())
+                    }
+                    val (personalBatchFromRoll, parsedPersonalRoll) = remember(userRollCode, userRollNumber) {
+                        RollNumberMatcher.normalizeUserRollInput(userRollCode ?: userRollNumber?.toString().orEmpty())
+                    }
+                    Text(
+                        text = "Roll Number",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = when {
+                            userRollCode != null && personalBatchFromRoll != null ->
+                                "Active: $userRollCode (Batch $personalBatchFromRoll · AM.SC.U4CSE25$userRollCode)"
+                            userRollNumber != null ->
+                                "Active: Roll $userRollNumber (enter 3-digit code e.g. 123 / 212 to include your personal batch digit)"
+                            else -> "Enter your roll no (e.g. 123 or 212)"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NotitiaTextField(
+                            value = rollDraft,
+                            onValueChange = { raw ->
+                                if (raw.length <= 5 && raw.all { it.isDigit() }) {
+                                    rollDraft = raw
+                                }
+                            },
+                            label = { Text("Roll No. (e.g. 123)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        MinimalTonalButton(
+                            text = "Save Roll",
+                            onClick = { viewModel.setUserRollNumberInput(rollDraft) },
+                            containerColor = palette.primarySoft,
+                            contentColor = palette.primaryText
+                        )
+                    }
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // App Updates (checks GitHub Releases for Cealde/notitia)
+        item {
+            val updateScope = rememberCoroutineScope()
+            var isCheckingUpdate by remember { mutableStateOf(false) }
+            var updateStatus by remember { mutableStateOf("Checks GitHub (${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}) automatically.") }
+            var foundUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "App Updates · v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = updateStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MinimalButton(
+                            text = when {
+                                isCheckingUpdate -> "Checking…"
+                                foundUpdate != null -> "Download ${foundUpdate!!.tagName}"
+                                else -> "Check for Updates"
+                            },
+                            enabled = !isCheckingUpdate,
+                            onClick = {
+                                val existing = foundUpdate
+                                if (existing != null) {
+                                    AppUpdateChecker.openUpdateUrl(context, existing)
+                                } else {
+                                    isCheckingUpdate = true
+                                    updateStatus = "Checking GitHub for updates…"
+                                    updateScope.launch {
+                                        when (val res = AppUpdateChecker.checkForUpdate()) {
+                                            is UpdateCheckResult.UpdateAvailable -> {
+                                                foundUpdate = res.info
+                                                updateStatus = "Update ${res.info.tagName} is available!"
+                                            }
+                                            is UpdateCheckResult.UpToDate -> {
+                                                foundUpdate = null
+                                                updateStatus = "You're up to date (v${res.currentVersion})."
+                                            }
+                                            is UpdateCheckResult.NoReleasesYet -> {
+                                                foundUpdate = null
+                                                updateStatus = "No releases published on GitHub yet."
+                                            }
+                                            is UpdateCheckResult.Error -> {
+                                                foundUpdate = null
+                                                updateStatus = res.message
+                                            }
+                                        }
+                                        isCheckingUpdate = false
+                                    }
+                                }
+                            }
+                        )
+                        MinimalTonalButton(
+                            text = "Releases",
+                            onClick = { AppUpdateChecker.openReleasesPage(context) }
+                        )
+                    }
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // Complete Bottom: Separate Pixel Art Appearance section (font + 9-slice + icons + toggle/slider)
+        item {
+            var previewSlider by remember { mutableStateOf(0.65f) }
+            NotitiaCard(
+                color = palette.surface,
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = "Pixel Art Appearance",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Switches the entire app to a hand drawn pixel art style, with variants for every icon, buttons and more!",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        NotitiaSwitch(
+                            checked = pixelArtMode,
+                            onCheckedChange = { viewModel.setPixelArtMode(it) }
+                        )
+                    }
+
+                    // Live theme-recolored sprite sheet preview (always crisp nearest-neighbor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            R.drawable.pixel_icon_timetable to "Timetable",
+                            R.drawable.pixel_icon_feed to "Feed",
+                            R.drawable.pixel_icon_tasks to "Tasks",
+                            R.drawable.pixel_icon_calendar to "Calendar",
+                            R.drawable.pixel_icon_settings to "Settings"
+                        ).forEach { (resId, desc) ->
+                            PixelIcon(
+                                resId = resId,
+                                contentDescription = desc,
+                                tint = palette.primaryText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    PixelSlider(
+                        value = previewSlider,
+                        onValueChange = { previewSlider = it },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCustomHoursDialog) {
+        CustomReminderHoursDialog(
+            initialHours = reminderLeadHours,
+            onDismiss = { showCustomHoursDialog = false },
+            onConfirm = { h ->
+                viewModel.setReminderLeadHours(h)
+                showCustomHoursDialog = false
+            }
+        )
+    }
+
+    if (showCustomEmergencyHoursDialog) {
+        CustomReminderHoursDialog(
+            initialHours = emergencyAlertHours,
+            titleText = "Custom Emergency Alert Timing",
+            maxHours = 72,
+            onDismiss = { showCustomEmergencyHoursDialog = false },
+            onConfirm = { h ->
+                viewModel.setEmergencyAlertHours(h)
+                showCustomEmergencyHoursDialog = false
+            }
+        )
+    }
+
+    if (showModifyHourDialog) {
+        ModifyTimetableHourDialog(
+            slots = timetableSlots,
+            onDismiss = { showModifyHourDialog = false },
+            onSave = { day, period, span, code, title, room, color, isBreak ->
+                viewModel.modifyTimetableHour(day, period, span, code, title, room, color, isBreak)
+                showModifyHourDialog = false
+            }
+        )
+    }
+
+    if (showAddGroupDialog) {
+        AddGroupDialog(
+            onDismiss = { showAddGroupDialog = false },
+            onAdd = { name, subject ->
+                viewModel.addManualGroup(name, subject)
+                showAddGroupDialog = false
+            }
+        )
+    }
+
+    val currentExport = exportedJson
+    if (currentExport != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissExportJson() },
+            containerColor = palette.surface,
+            title = { Text("Timetable JSON", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    text = currentExport,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .height(260.dp)
+                        .verticalScroll(rememberScrollState())
+                )
+            },
+            confirmButton = {
+                MinimalButton(
+                    text = "Copy JSON",
+                    onClick = {
+                        clipboard.setText(AnnotatedString(currentExport))
+                        viewModel.dismissExportJson()
+                    }
+                )
+            },
+            dismissButton = {
+                MinimalTextButton(
+                    text = "Close",
+                    onClick = { viewModel.dismissExportJson() },
+                    contentColor = palette.textSecondary
+                )
+            }
+        )
+    }
+
+    if (showImportDialog) {
+        var jsonInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = palette.surface,
+            title = { Text("Import Timetable JSON", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                NotitiaTextField(
+                    value = jsonInput,
+                    onValueChange = { jsonInput = it },
+                    label = { Text("Paste JSON") },
+                    minLines = 5,
+                    maxLines = 10,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                MinimalButton(
+                    text = "Import",
+                    enabled = jsonInput.isNotBlank(),
+                    onClick = {
+                        viewModel.importTimetableJson(jsonInput)
+                        showImportDialog = false
+                    }
+                )
+            },
+            dismissButton = {
+                MinimalTextButton(
+                    text = "Cancel",
+                    onClick = { showImportDialog = false },
+                    contentColor = palette.textSecondary
+                )
+            }
+        )
+    }
+
+    if (showSimulatorDialog) {
+        SimulateMessageDialog(
+            onDismiss = { showSimulatorDialog = false },
+            onSend = { group, sender, text ->
+                viewModel.simulateIncomingMessage(group, sender, text)
+                showSimulatorDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionDivider(color: androidx.compose.ui.graphics.Color) {
+    HorizontalDivider(
+        thickness = 0.8.dp,
+        color = color.copy(alpha = 0.55f),
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+    )
+}
+
+@Composable
+private fun CustomReminderHoursDialog(
+    initialHours: Float,
+    titleText: String = "Custom Reminder Lead Time",
+    maxHours: Int = 168,
+    onDismiss: () -> Unit,
+    onConfirm: (Float) -> Unit
+) {
+    val palette = NotitiaColors.current
+    var text by remember { mutableStateOf(DeadlineReminderScheduler.formatHoursNumber(initialHours)) }
+    val parsed = text.toFloatOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = { Text(titleText, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            NotitiaTextField(
+                value = text,
+                onValueChange = { input -> text = filterSettingsDecimalInput(input) },
+                label = { Text("Hours before deadline (e.g. 0.5 = 30m, max $maxHours)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            MinimalButton(
+                text = "Save",
+                enabled = parsed != null && parsed >= 0.02f && parsed <= maxHours.toFloat(),
+                onClick = { parsed?.let(onConfirm) }
+            )
+        },
+        dismissButton = {
+            MinimalTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                contentColor = palette.textSecondary
+            )
+        }
+    )
+}
+
+@Composable
+private fun ModifyTimetableHourDialog(
+    slots: List<TimetableSlotEntity>,
+    onDismiss: () -> Unit,
+    onSave: (
+        dayOfWeek: String,
+        startPeriod: Int,
+        span: Int,
+        subjectCode: String,
+        title: String,
+        room: String,
+        colorHex: String,
+        isBreak: Boolean
+    ) -> Unit
+) {
+    val palette = NotitiaColors.current
+    val days = listOf("MON", "TUE", "WED", "THU", "FRI")
+    var selectedDay by remember { mutableStateOf("MON") }
+    var selectedPeriod by remember { mutableIntStateOf(1) }
+
+    val matchingSlot = remember(slots, selectedDay, selectedPeriod) {
+        slots.firstOrNull {
+            it.dayOfWeek == selectedDay &&
+                selectedPeriod >= it.startPeriod &&
+                selectedPeriod < it.startPeriod + it.span
+        }
+    }
+
+    var span by remember(selectedDay, selectedPeriod, matchingSlot?.id) {
+        mutableIntStateOf(matchingSlot?.span ?: 1)
+    }
+    var subjectCode by remember(selectedDay, selectedPeriod, matchingSlot?.id) {
+        mutableStateOf(matchingSlot?.subjectCode ?: "")
+    }
+    var title by remember(selectedDay, selectedPeriod, matchingSlot?.id) {
+        mutableStateOf(matchingSlot?.title ?: "")
+    }
+    var room by remember(selectedDay, selectedPeriod, matchingSlot?.id) {
+        mutableStateOf(matchingSlot?.room ?: "")
+    }
+    var colorHex by remember(selectedDay, selectedPeriod, matchingSlot?.id) {
+        mutableStateOf(matchingSlot?.colorHex ?: "#9799CA")
+    }
+    var isBreak by remember(selectedDay, selectedPeriod, matchingSlot?.id) {
+        mutableStateOf(matchingSlot?.isBreak ?: false)
+    }
+
+    val colorChoices = listOf(
+        "#7ED932", "#C7F0C7", "#A3E4FA", "#2DF5F5",
+        "#EBE87D", "#EDE600", "#9799CA", "#E15554", "#E1BC29"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = { Text("Modify Timetable Hours", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Day", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    days.forEach { d ->
+                        MinimalFilterPill(
+                            label = d,
+                            selected = selectedDay == d,
+                            onClick = { selectedDay = d }
+                        )
+                    }
+                }
+
+                Text("Period", style = MaterialTheme.typography.labelMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    (1..9).forEach { p ->
+                        MinimalFilterPill(
+                            label = "P$p",
+                            selected = selectedPeriod == p,
+                            onClick = { selectedPeriod = p }
+                        )
+                    }
+                }
+
+                Text("Duration (Hours / Span)", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 2, 3).forEach { s ->
+                        if (selectedPeriod + s - 1 <= 9) {
+                            MinimalFilterPill(
+                                label = "${s}h",
+                                selected = span == s,
+                                onClick = { span = s }
+                            )
+                        }
+                    }
+                }
+
+                NotitiaTextField(
+                    value = subjectCode,
+                    onValueChange = { subjectCode = it },
+                    label = { Text("Subject Code (e.g. 23CSE214)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                NotitiaTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Subject Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                NotitiaTextField(
+                    value = room,
+                    onValueChange = { room = it },
+                    label = { Text("Room") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isBreak, onCheckedChange = { isBreak = it })
+                    Text("Mark as Break (LB)", style = MaterialTheme.typography.bodySmall)
+                }
+
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    colorChoices.forEach { hex ->
+                        val parsed = parseHexColor(hex, palette.surfaceSubtle)
+                        val selected = colorHex.equals(hex, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(parsed)
+                                .clickable { colorHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.textPrimary)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            MinimalButton(
+                text = "Save Hour",
+                enabled = subjectCode.isNotBlank() || title.isNotBlank(),
+                onClick = {
+                    onSave(selectedDay, selectedPeriod, span, subjectCode, title, room, colorHex, isBreak)
+                }
+            )
+        },
+        dismissButton = {
+            MinimalTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                contentColor = palette.textSecondary
+            )
+        }
+    )
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    subtitle: String,
+    isGranted: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    val palette = NotitiaColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall)
+            Text(text = subtitle, style = MaterialTheme.typography.bodySmall)
+        }
+        MinimalTonalButton(
+            text = actionLabel,
+            onClick = onAction,
+            containerColor = if (isGranted) palette.successSoft else palette.primarySoft,
+            contentColor = if (isGranted) palette.success else palette.primaryText
+        )
+    }
+}
+
+@Composable
+private fun WatchedGroupCard(
+    group: WatchedGroupEntity,
+    onToggle: (Boolean) -> Unit,
+    onMapSubject: (String?) -> Unit,
+    onRemove: () -> Unit
+) {
+    val palette = NotitiaColors.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    val seenText = remember(group.lastSeenAt) {
+        DateTimeFormatter.ofPattern("d MMM, h:mm a")
+            .withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(group.lastSeenAt))
+    }
+
+    Surface(
+        color = palette.surface,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.groupName,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium)
+                    )
+                    Text(
+                        text = "Last seen: $seenText",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                NotitiaSwitch(
+                    checked = group.isEnabled,
+                    onCheckedChange = onToggle
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    val subjectLabel = group.mappedSubjectCode?.let {
+                        "Subject: $it"
+                    } ?: "Subject: Auto-detect (Shared)"
+                    MinimalTonalButton(
+                        text = subjectLabel,
+                        onClick = { menuExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Auto-detect (Shared Class Group)") },
+                            onClick = {
+                                onMapSubject(null)
+                                menuExpanded = false
+                            }
+                        )
+                        SubjectMatcher.subjectDisplayNames.forEach { (code, name) ->
+                            DropdownMenuItem(
+                                text = { Text("$code · $name") },
+                                onClick = {
+                                    onMapSubject(code)
+                                    menuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                MinimalTextButton(
+                    text = "Remove",
+                    onClick = onRemove,
+                    contentColor = palette.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddGroupDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String?) -> Unit
+) {
+    val palette = NotitiaColors.current
+    var groupName by remember { mutableStateOf("") }
+    var mappedSubject by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = { Text("Add WhatsApp Group", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                NotitiaTextField(
+                    value = groupName,
+                    onValueChange = { groupName = it },
+                    label = { Text("Exact WhatsApp Group Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Box {
+                    MinimalTonalButton(
+                        text = mappedSubject?.let { "Mapped: $it" } ?: "Subject: Auto-detect",
+                        onClick = { expanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Auto-detect (Shared Group)") },
+                            onClick = {
+                                mappedSubject = null
+                                expanded = false
+                            }
+                        )
+                        SubjectMatcher.subjectDisplayNames.forEach { (code, name) ->
+                            DropdownMenuItem(
+                                text = { Text("$code · $name") },
+                                onClick = {
+                                    mappedSubject = code
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            MinimalButton(
+                text = "Add & Watch",
+                enabled = groupName.isNotBlank(),
+                onClick = { onAdd(groupName, mappedSubject) }
+            )
+        },
+        dismissButton = {
+            MinimalTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                contentColor = palette.textSecondary
+            )
+        }
+    )
+}
+
+@Composable
+private fun SimulateMessageDialog(
+    onDismiss: () -> Unit,
+    onSend: (group: String, sender: String, text: String) -> Unit
+) {
+    val palette = NotitiaColors.current
+    var group by remember { mutableStateOf("S4 CSE B Official") }
+    var sender by remember { mutableStateOf("Class Rep") }
+    var text by remember { mutableStateOf("") }
+
+    val presets = listOf(
+        "1st, 2nd & 3rd hr cancelled today",
+        "COA on 6th hour tomorrow",
+        "Probability theory on 3rd hour",
+        "Classes cancelled after 10:40",
+        "OS lab class till 10:40"
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = { Text("Simulate WhatsApp Message", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NotitiaTextField(
+                    value = group,
+                    onValueChange = { group = it },
+                    label = { Text("Group Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                NotitiaTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Message Text") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(text = "Quick Presets", style = MaterialTheme.typography.labelSmall)
+                presets.forEach { sample ->
+                    MinimalTonalButton(
+                        text = sample,
+                        onClick = { text = sample },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            MinimalButton(
+                text = "Process",
+                enabled = text.isNotBlank(),
+                onClick = { onSend(group, sender, text) }
+            )
+        },
+        dismissButton = {
+            MinimalTextButton(
+                text = "Cancel",
+                onClick = onDismiss,
+                contentColor = palette.textSecondary
+            )
+        }
+    )
+}
+
+private fun isNotificationListenerEnabled(context: Context): Boolean {
+    val cn = ComponentName(context, WhatsAppListenerService::class.java).flattenToString()
+    val enabledListeners = Settings.Secure.getString(
+        context.contentResolver,
+        "enabled_notification_listeners"
+    ) ?: return false
+    return enabledListeners.split(':').any { it.equals(cn, ignoreCase = true) }
+}
+
+private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun hasPostNotificationPermission(context: Context): Boolean {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+}
+
+private fun hasDndPolicyAccess(context: Context): Boolean {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+    return nm.isNotificationPolicyAccessGranted
+}
+
+private fun filterSettingsDecimalInput(input: String): String {
+    val sb = StringBuilder()
+    var seenDot = false
+    for (ch in input) {
+        if (ch.isDigit()) {
+            sb.append(ch)
+        } else if (ch == '.' && !seenDot) {
+            seenDot = true
+            sb.append(ch)
+        }
+        if (sb.length >= 6) break
+    }
+    return sb.toString()
+}
+
+@Composable
+private fun VibrationStyleSelector(
+    title: String,
+    selected: VibrationStyle,
+    onSelect: (VibrationStyle) -> Unit
+) {
+    val palette = NotitiaColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = "$title · ${selected.label}",
+            style = MaterialTheme.typography.labelLarge
+        )
+        Text(
+            text = selected.description,
+            style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            VibrationStyle.entries.forEach { style ->
+                MinimalFilterPill(
+                    label = style.label,
+                    selected = selected == style,
+                    onClick = { onSelect(style) }
+                )
+            }
+        }
+    }
+}
+
+private fun triggerTestNormalNotification(
+    context: Context,
+    soundSelection: String,
+    vibrationStyle: VibrationStyle,
+    soundInSilent: Boolean,
+    leadHours: Float
+) {
+    SilentModeSoundPlayer.vibrateWithStyle(context, vibrationStyle, isEmergency = false, forcePreview = true)
+    val soundUri = SilentModeSoundPlayer.resolveNormalSoundUri(context, soundSelection)
+    if (!hasPostNotificationPermission(context)) {
+        if (soundInSilent) {
+            SilentModeSoundPlayer.playUriIfEnabledAndSilentOrVibrateSync(context, soundUri, enabled = true)
+        }
+        return
+    }
+    if (soundInSilent) {
+        SilentModeSoundPlayer.playUriIfEnabledAndSilentOrVibrateSync(context, soundUri, enabled = true)
+    }
+    val channelId = DeadlineReminderScheduler.ensureNormalDeadlineChannel(context, soundSelection)
+    val leadLabel = if (leadHours < 1f) {
+        DeadlineReminderScheduler.formatDurationPhrase(leadHours)
+    } else {
+        DeadlineReminderScheduler.formatHoursCompact(leadHours)
+    }
+    val body = "23CSE211 · DAA Assignment Submission"
+    val contentIntent = DeadlineReminderScheduler.openTabPendingIntent(
+        context = context,
+        requestCode = 99_000,
+        tab = "tasks",
+        subTab = "ASSIGNMENTS"
+    )
+    val notification = NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle("Assignment due within $leadLabel · S4 CSE B")
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .apply { if (soundUri == null) setSilent(true) }
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(contentIntent)
+        .build()
+
+    NotificationManagerCompat.from(context).notify(99_000, notification)
+}
+
+private fun triggerTestEmergencyNotification(
+    context: Context,
+    soundInSilent: Boolean,
+    emergencyHours: Float,
+    vibrationStyle: VibrationStyle
+) {
+    SilentModeSoundPlayer.vibrateWithStyle(context, vibrationStyle, isEmergency = true, forcePreview = true)
+    if (soundInSilent) {
+        SilentModeSoundPlayer.playOnAlarmStreamIfSilentOrVibrate(context, R.raw.emergency_alarm)
+    }
+    if (!hasPostNotificationPermission(context)) return
+    val soundUri = Uri.parse("android.resource://${context.packageName}/raw/emergency_alarm")
+    val durationUpper = DeadlineReminderScheduler.formatDurationPhrase(emergencyHours, uppercase = true)
+    val body = "OS LAB RECORD SUBMISSION"
+    val contentIntent = DeadlineReminderScheduler.openTabPendingIntent(
+        context = context,
+        requestCode = 99_001,
+        tab = "tasks",
+        subTab = "ASSIGNMENTS"
+    )
+    val notification = NotificationCompat.Builder(
+        context,
+        DeadlineReminderScheduler.EMERGENCY_CHANNEL_ID
+    )
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle("ASSIGNMENT DUE IN $durationUpper")
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setSound(soundUri)
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setAutoCancel(true)
+        .setContentIntent(contentIntent)
+        .build()
+
+    NotificationManagerCompat.from(context).notify(99_001, notification)
+}
+
+private fun triggerTestClassCancelledNotification(
+    context: Context,
+    soundInSilent: Boolean,
+    vibrationStyle: VibrationStyle
+) {
+    SilentModeSoundPlayer.vibrateWithStyle(context, vibrationStyle, isEmergency = false, forcePreview = true)
+    if (soundInSilent) {
+        SilentModeSoundPlayer.playOnAlarmStreamIfSilentOrVibrate(context, R.raw.class_cancelled_chime)
+    }
+    if (!hasPostNotificationPermission(context)) return
+    val soundUri = Uri.parse("android.resource://${context.packageName}/raw/class_cancelled_chime")
+    val body = "Operating Systems, Probability — 2nd & 4th hr cancelled today"
+    val contentIntent = DeadlineReminderScheduler.openTabPendingIntent(
+        context = context,
+        requestCode = 99_002,
+        tab = "timetable"
+    )
+    val notification = NotificationCompat.Builder(
+        context,
+        DeadlineReminderScheduler.CLASS_CANCELLED_CHANNEL_ID
+    )
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle("Class Cancelled Today · P2, P4")
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setSound(soundUri)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setCategory(NotificationCompat.CATEGORY_EVENT)
+        .setAutoCancel(true)
+        .setContentIntent(contentIntent)
+        .build()
+
+    NotificationManagerCompat.from(context).notify(99_002, notification)
+}

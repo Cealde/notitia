@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Notitia</string>
+    <string name="listener_service_name">Notitia WhatsApp Listener</string>
+    <string name="deadline_channel_name">Assignment Deadlines</string>
+    <string name="deadline_channel_desc">Alerts before assignment deadlines</string>
+    <string name="emergency_channel_name">Emergency Assignment Deadlines</string>
+    <string name="emergency_channel_desc">Urgent all-caps alert with custom alarm sound before deadline</string>
+    <string name="class_cancelled_channel_name">Timetable Change Alerts</string>
+    <string name="class_cancelled_channel_desc">Special chime when today classes are cancelled, moved, or added</string>
+</resources>

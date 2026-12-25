@@ -1,0 +1,36 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+dist/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local machine & IDE config
+local.properties
+.idea/
+*.iml
+.kotlin/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Signing secrets (never commit keystores!)
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
+
+# Private / derived WhatsApp chat data
+scripts/ml_data/
+app/src/test/resources/ml_holdout.jsonl
+*.vcf
+WhatsApp Chat*.txt
+__pycache__/
+*.pyc

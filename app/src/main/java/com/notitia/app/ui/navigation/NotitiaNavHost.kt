@@ -21,6 +21,7 @@ import com.notitia.app.ui.screens.hasPostNotificationPermission
 import com.notitia.app.ui.screens.isIgnoringBatteryOptimizations
 import com.notitia.app.ui.screens.isNotificationListenerEnabled
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -663,11 +664,11 @@ fun NotitiaAppRoot(
                                     style = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary)
                                 )
                                 Text(
-                                    text = "All processing happens completely on your device — none of your messages, contacts, or personal details are ever sent to, stored on, or shared with any server.",
+                                    text = "All processing happens completely on your device; none of your messages, contacts, or personal details are ever sent to, stored on, or shared with any server.",
                                     style = MaterialTheme.typography.bodySmall.copy(color = palette.textPrimary)
                                 )
                                 Text(
-                                    text = "The only time Notitia ever uses the internet is to check GitHub for app updates. If you'd prefer zero internet access at all, you can turn on Cut Internet Access in Settings anytime (just switch it back off briefly when you want to check for or download an update).",
+                                    text = "The only time Notitia ever uses the internet is to check GitHub for app updates. If you'd prefer zero internet access at all, you can turn on Cut Internet Access in Settings anytime (just switch it off briefly when you want to check for an update for the app).",
                                     style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
                                 )
                                 MinimalTonalButton(
@@ -748,7 +749,7 @@ fun NotitiaAppRoot(
                                         text = if (detectedBatchFromRoll != null) {
                                             "Roll $codePreview · AM.SC.U4CSE25$codePreview (Batch $detectedBatchFromRoll)"
                                         } else {
-                                            "Roll $codePreview (tip: enter 3-digit code like 123 / 212 for AM.SC.U4CSE25xxx matching)"
+                                            "Roll $codePreview (Enter 3-digit code like 123 / 212 for AM.SC.U4CSE25xxx matching)"
                                         },
                                         style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
                                     )
@@ -775,12 +776,12 @@ fun NotitiaAppRoot(
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
-                                    text = "To keep your timetable, alerts, and live class bar working smoothly, Notitia needs a few Android permissions. Each one only powers features right on your phone, and you can turn off or revoke any of them anytime — especially if you aren't using the app for a while.",
+                                    text = "To keep your timetable, alerts, and live class bar working smoothly, Notitia needs a few Android permissions. Each one only powers features right on your phone, and you can turn off or revoke any of them anytime, especially if you aren't using the app for a while.",
                                     style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
                                 )
                                 PermissionRow(
                                     title = "Notification Access",
-                                    subtitle = if (listenerEnabled) "Enabled — reads only watched WhatsApp groups" else "Needed to spot class changes & deadlines from watched groups",
+                                    subtitle = if (listenerEnabled) "Enabled, reads only watched WhatsApp groups" else "Needed to spot class changes & deadlines from watched groups",
                                     isGranted = listenerEnabled,
                                     actionLabel = if (listenerEnabled) "On" else "Enable",
                                     onAction = {
@@ -816,7 +817,7 @@ fun NotitiaAppRoot(
                                 HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
                                 PermissionRow(
                                     title = "Unrestricted Battery",
-                                    subtitle = if (batteryUnrestricted) "Allowed" else "Recommended so reminders fire reliably in the background",
+                                    subtitle = if (batteryUnrestricted) "Allowed" else "Recommended so reminders work reliably in the background",
                                     isGranted = batteryUnrestricted,
                                     actionLabel = if (batteryUnrestricted) "On" else "Allow",
                                     onAction = {
@@ -877,43 +878,75 @@ private fun FloatingElasticBottomBar(
     onSelect: (NotitiaRoute) -> Unit
 ) {
     val palette = NotitiaColors.current
-    var previousIndex by remember { mutableIntStateOf(selectedIndex) }
-    val movingRight = selectedIndex >= previousIndex
-
-    SideEffect {
-        if (previousIndex != selectedIndex) {
-            previousIndex = selectedIndex
-        }
-    }
-
-    val fastLeadEasing = remember { CubicBezierEasing(0.16f, 0.90f, 0.24f, 1.0f) }
-    val trailingUnextendEasing = remember { CubicBezierEasing(0.55f, 0.0f, 0.15f, 1.0f) }
-
     val density = LocalDensity.current
     val touchSlopPx = with(density) { 10.dp.toPx() }
-    val firstStepPx = with(density) { 24.dp.toPx() }
     val flickConfirmPx = with(density) { 18.dp.toPx() }
-    val minStepPx = with(density) { 34.dp.toPx() }
-    val maxStepPx = with(density) { 48.dp.toPx() }
-    val minReversePx = with(density) { 26.dp.toPx() }
-    val maxReversePx = with(density) { 38.dp.toPx() }
-    val barInnerPadPx = with(density) { 40.dp.toPx() }
-    val slowDragMaxSpeedPx = with(density) { 820.dp.toPx() }
+    val barInnerPadPx = with(density) { 24.dp.toPx() }
+    val swipeUpLiftThresholdPx = with(density) { 20.dp.toPx() }
+    val postLiftHorizGuardPx = with(density) { 28.dp.toPx() }
+    val maxVelocityForStretchPx = with(density) { 1450.dp.toPx() }
 
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelect by rememberUpdatedState(onSelect)
     val scope = rememberCoroutineScope()
-    var isMultiDragging by remember { mutableStateOf(false) }
-    var freeFloatIndex by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
-    var dragVelocityNorm by remember { mutableFloatStateOf(0f) }
+
+    var isFreeDragging by remember { mutableStateOf(false) }
+    var dragPreviewIndex by remember { mutableIntStateOf(selectedIndex) }
+    var suppressNextNavStretch by remember { mutableStateOf(false) }
+
+    val pillPosAnim = remember { Animatable(selectedIndex.toFloat()) }
+    val pillStretchAnim = remember { Animatable(0f) }
+
+    // Smoothly glide pill when selectedIndex changes via tap, quick flick, or external navigation
+    LaunchedEffect(selectedIndex) {
+        if (!isFreeDragging) {
+            val from = pillPosAnim.value
+            val to = selectedIndex.toFloat()
+            val dir = if (to >= from) 1f else -1f
+            val dist = abs(to - from)
+            val skipPulse = suppressNextNavStretch
+            suppressNextNavStretch = false
+            if (dist > 0.001f) {
+                if (skipPulse) {
+                    launch {
+                        pillStretchAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                        )
+                    }
+                } else {
+                    // Subtle stretch pulse only on taps / quick flicks
+                    val stretchPeak = (0.18f * dist.coerceAtMost(2f)).coerceAtMost(0.32f) * dir
+                    launch {
+                        pillStretchAnim.animateTo(
+                            targetValue = stretchPeak,
+                            animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing)
+                        )
+                        pillStretchAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
+                        )
+                    }
+                }
+                pillPosAnim.animateTo(
+                    targetValue = to,
+                    animationSpec = spring(
+                        dampingRatio = 0.84f,
+                        stiffness = 460f
+                    )
+                )
+            } else {
+                pillStretchAnim.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 420f))
+            }
+            dragPreviewIndex = selectedIndex
+        }
+    }
 
     var barHeightPx by remember { mutableIntStateOf(0) }
     var isBarLifted by remember { mutableStateOf(false) }
     var isPointerInteracting by remember { mutableStateOf(false) }
     var activityNonce by remember { mutableIntStateOf(0) }
 
-    val swipeUpLiftThresholdPx = with(density) { 20.dp.toPx() }
-    val postLiftHorizGuardPx = with(density) { 28.dp.toPx() }
     val barHeightDp = with(density) {
         (if (barHeightPx > 0) barHeightPx.toFloat() else 64.dp.toPx()).toDp()
     }
@@ -941,12 +974,6 @@ private fun FloatingElasticBottomBar(
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .offset { IntOffset(0, barLiftOffsetY.roundToPx()) }
             .pointerInput(routes.size) {
-                val usableWidthPx = (size.width.toFloat() - barInnerPadPx).coerceAtLeast(size.width.toFloat() * 0.6f)
-                val tabWidthPx = usableWidthPx / routes.size.coerceAtLeast(1)
-                val longDragUnlockPx = tabWidthPx * 1.65f
-                val multiStepPx = (tabWidthPx * 0.56f).coerceIn(minStepPx, maxStepPx)
-                val reverseStepPx = (tabWidthPx * 0.44f).coerceIn(minReversePx, maxReversePx)
-
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val pointerId = down.id
@@ -955,34 +982,26 @@ private fun FloatingElasticBottomBar(
                     var prevLocalY = down.position.y
                     var accumDy = 0f
                     var horizAnchorX = startX
-                    var activeIndex = currentSelectedIndex
-                    var anchorX = startX
-                    var furthestX = startX
-                    var lastDir = 0
-                    var lastStepTime = downTime
-                    var stepsCount = 0
+                    var horizStartTime = downTime
+                    val dragStartIndex = currentSelectedIndex
+                    var latestFloatIndex = dragStartIndex.toFloat()
+                    var smoothedVelX = 0f
                     var claimingHorizontal = false
-                    var multiStepUnlocked = false
+                    var freeDragActive = false
                     var liftHandledInGesture = false
+
+                    val usableWidthPx = (size.width.toFloat() - barInnerPadPx)
+                        .coerceAtLeast(size.width.toFloat() * 0.6f)
+                    val tabWidthPx = (usableWidthPx / routes.size.coerceAtLeast(1))
+                        .coerceAtLeast(1f)
+                    // Slightly brisker than 1:1 so full bar sweeps from edge to edge feel effortless & linear
+                    val pixelsPerTab = tabWidthPx * 0.88f
 
                     isPointerInteracting = true
                     activityNonce++
 
                     val velocityTracker = VelocityTracker()
                     velocityTracker.addPosition(down.uptimeMillis, down.position)
-
-                    fun stepBy(deltaIndex: Int, nowMillis: Long, posX: Float) {
-                        val nextIndex = (activeIndex + deltaIndex).coerceIn(0, routes.lastIndex)
-                        if (nextIndex != activeIndex) {
-                            activeIndex = nextIndex
-                            currentOnSelect(routes[nextIndex])
-                        }
-                        anchorX = posX
-                        furthestX = posX
-                        lastDir = deltaIndex
-                        lastStepTime = nowMillis
-                        stepsCount++
-                    }
 
                     try {
                         while (true) {
@@ -991,22 +1010,41 @@ private fun FloatingElasticBottomBar(
 
                             if (!ch.pressed) {
                                 var didFinishLongDrag = false
+                                var targetIndex = dragStartIndex
                                 if (claimingHorizontal) {
-                                    if (isMultiDragging) {
-                                        val snappedIndex = freeFloatIndex.roundToInt().coerceIn(0, routes.lastIndex)
-                                        if (snappedIndex != activeIndex) {
-                                            activeIndex = snappedIndex
-                                            currentOnSelect(routes[snappedIndex])
-                                            stepsCount++
-                                        }
-                                        didFinishLongDrag = stepsCount >= 2
-                                    } else if (stepsCount == 0) {
+                                    if (freeDragActive) {
+                                        targetIndex = latestFloatIndex.roundToInt().coerceIn(0, routes.lastIndex)
+                                        didFinishLongDrag = abs(targetIndex - dragStartIndex) >= 2
+                                    } else {
                                         val dxFromHoriz = ch.position.x - horizAnchorX
                                         if (!liftHandledInGesture && abs(dxFromHoriz) >= flickConfirmPx) {
-                                            stepBy(if (dxFromHoriz < 0f) 1 else -1, ch.uptimeMillis, ch.position.x)
+                                            // Quick flick always switches by exactly 1 menu
+                                            targetIndex = (dragStartIndex + if (dxFromHoriz < 0f) 1 else -1)
+                                                .coerceIn(0, routes.lastIndex)
                                         }
                                     }
                                     ch.consume()
+                                }
+
+                                // Release free-drag BEFORE invoking navigation so LaunchedEffect handles smooth snap
+                                if (freeDragActive) {
+                                    isFreeDragging = false
+                                    suppressNextNavStretch = targetIndex != dragStartIndex
+                                    scope.launch {
+                                        pillStretchAnim.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                                        )
+                                    }
+                                    scope.launch {
+                                        pillPosAnim.animateTo(
+                                            targetValue = targetIndex.toFloat(),
+                                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f)
+                                        )
+                                    }
+                                }
+                                if (targetIndex != dragStartIndex) {
+                                    currentOnSelect(routes[targetIndex])
                                 }
                                 // Fall back immediately only after a true multi-menu long drag;
                                 // quick jumps and 1-menu changes stay lifted for another 1 second.
@@ -1031,8 +1069,7 @@ private fun FloatingElasticBottomBar(
                                     liftHandledInGesture = true
                                     activityNonce++
                                     horizAnchorX = ch.position.x
-                                    anchorX = ch.position.x
-                                    furthestX = ch.position.x
+                                    horizStartTime = ch.uptimeMillis
                                     ch.consume()
                                     continue
                                 } else if (isBarLifted && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
@@ -1051,8 +1088,7 @@ private fun FloatingElasticBottomBar(
                                 ) {
                                     claimingHorizontal = true
                                     horizAnchorX = ch.position.x
-                                    anchorX = ch.position.x
-                                    furthestX = ch.position.x
+                                    horizStartTime = ch.uptimeMillis
                                     ch.consume()
                                 }
                             } else {
@@ -1061,239 +1097,175 @@ private fun FloatingElasticBottomBar(
 
                             if (claimingHorizontal) {
                                 val now = ch.uptimeMillis
-                                val vx = velocityTracker.calculateVelocity().x
-                                val elapsed = now - downTime
-                                val dxHorizTotal = ch.position.x - horizAnchorX
-                                val isControlledSpeed = abs(vx) <= slowDragMaxSpeedPx
-                                if (abs(dxHorizTotal) >= longDragUnlockPx && (elapsed >= 220L || (stepsCount >= 1 && isControlledSpeed))) {
-                                    multiStepUnlocked = true
-                                    isMultiDragging = true
+                                val horizElapsed = now - horizStartTime
+                                val dxHoriz = ch.position.x - horizAnchorX
+
+                                // Single smooth continuous mapping: ZERO anchor resets, ZERO step jumps, ZERO speed gates!
+                                val rawDeltaTabs = -dxHoriz / pixelsPerTab
+                                latestFloatIndex = (dragStartIndex + rawDeltaTabs)
+                                    .coerceIn(0f, routes.lastIndex.toFloat())
+
+                                // Smooth low-pass filtered velocity prevents elastic width jitter
+                                val rawVx = velocityTracker.calculateVelocity().x
+                                    .coerceIn(-maxVelocityForStretchPx, maxVelocityForStretchPx)
+                                smoothedVelX = smoothedVelX * 0.78f + rawVx * 0.22f
+                                val signedStretch = (-smoothedVelX / maxVelocityForStretchPx)
+                                    .coerceIn(-1f, 1f) * 0.26f
+
+                                // Enter smooth free-drag smoothly for controlled/longer drags (quick flicks stay 1-step)
+                                if (!freeDragActive && (horizElapsed >= 130L || abs(dxHoriz) >= tabWidthPx * 0.65f)) {
+                                    freeDragActive = true
+                                    isFreeDragging = true
                                 }
 
-                                if (stepsCount == 0) {
-                                    if (abs(dxHorizTotal) >= firstStepPx) {
-                                        stepBy(if (dxHorizTotal < 0f) 1 else -1, now, ch.position.x)
-                                        freeFloatIndex = activeIndex.toFloat()
-                                    } else if (isMultiDragging) {
-                                        val continuous = (-(ch.position.x - horizAnchorX) / multiStepPx)
-                                        freeFloatIndex = (activeIndex + continuous).coerceIn(0f, routes.lastIndex.toFloat())
-                                        dragVelocityNorm = (-vx / 620f).coerceIn(-1f, 1f)
-                                    }
-                                } else if (!multiStepUnlocked && !isControlledSpeed) {
-                                    anchorX = ch.position.x
-                                    furthestX = ch.position.x
-                                } else {
-                                    if (multiStepUnlocked || stepsCount >= 2 || elapsed >= 260L) {
-                                        isMultiDragging = true
-                                    }
-                                    if (lastDir > 0) {
-                                        furthestX = minOf(furthestX, ch.position.x)
-                                    } else if (lastDir < 0) {
-                                        furthestX = maxOf(furthestX, ch.position.x)
-                                    }
-
-                                    // Free-moving highlight continuously tracks finger across menus when long drag is active
-                                    if (isMultiDragging) {
-                                        val stepDivisor = if (lastDir != 0) multiStepPx else firstStepPx
-                                        val continuousOffset = (-(ch.position.x - anchorX) / stepDivisor).coerceIn(-0.98f, 0.98f)
-                                        freeFloatIndex = (activeIndex + continuousOffset).coerceIn(0f, routes.lastIndex.toFloat())
-                                        dragVelocityNorm = (-vx / 620f).coerceIn(-1f, 1f)
-                                    }
-
-                                    val readyByTime = (multiStepUnlocked || elapsed >= 180L) && (now - lastStepTime) >= 24L
-                                    if (readyByTime && isControlledSpeed) {
-                                        val dxFromAnchor = ch.position.x - anchorX
-                                        val dxFromFurthest = ch.position.x - furthestX
-                                        when {
-                                            lastDir > 0 && dxFromAnchor <= -multiStepPx -> {
-                                                stepBy(1, now, ch.position.x)
-                                            }
-                                            lastDir < 0 && dxFromAnchor >= multiStepPx -> {
-                                                stepBy(-1, now, ch.position.x)
-                                            }
-                                            lastDir > 0 && dxFromFurthest >= reverseStepPx -> {
-                                                stepBy(-1, now, ch.position.x)
-                                            }
-                                            lastDir < 0 && dxFromFurthest <= -reverseStepPx -> {
-                                                stepBy(1, now, ch.position.x)
-                                            }
-                                        }
+                                if (freeDragActive) {
+                                    dragPreviewIndex = latestFloatIndex.roundToInt().coerceIn(0, routes.lastIndex)
+                                    scope.launch {
+                                        pillPosAnim.snapTo(latestFloatIndex)
+                                        pillStretchAnim.snapTo(signedStretch)
                                     }
                                 }
                             }
                         }
                     } finally {
-                        isMultiDragging = false
-                        dragVelocityNorm = 0f
+                        if (isFreeDragging) {
+                            isFreeDragging = false
+                            scope.launch {
+                                pillStretchAnim.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                                )
+                                pillPosAnim.animateTo(
+                                    targetValue = currentSelectedIndex.toFloat(),
+                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f)
+                                )
+                            }
+                        }
                         isPointerInteracting = false
                         activityNonce++
                     }
                 }
             }
     ) {
-    val isPixelMode = LocalPixelArtMode.current
-    val navShellModifier = if (isPixelMode) {
-        Modifier
-            .fillMaxWidth()
-            .onSizeChanged { barHeightPx = it.height }
-            .pixelNineSliceBackground(fillColor = palette.surface.copy(alpha = 0.96f), pixelScaleDp = 2.dp, borderless = false)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .onSizeChanged { barHeightPx = it.height }
-    }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Surface(
-            color = if (isPixelMode) Color.Transparent else palette.surface.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(if (isPixelMode) 0.dp else 24.dp),
-            shadowElevation = if (isPixelMode) 0.dp else 8.dp,
-            border = null,
-            modifier = navShellModifier
-        ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .padding(horizontal = 6.dp, vertical = 5.dp)
+        val isPixelMode = LocalPixelArtMode.current
+        val activeDisplayIndex = if (isFreeDragging) dragPreviewIndex else selectedIndex
+        val navShellModifier = if (isPixelMode) {
+            Modifier
+                .fillMaxWidth()
+                .onSizeChanged { barHeightPx = it.height }
+                .pixelNineSliceBackground(
+                    fillColor = palette.surface.copy(alpha = 0.96f),
+                    pixelScaleDp = 2.dp,
+                    borderless = false
+                )
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .onSizeChanged { barHeightPx = it.height }
+        }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                color = if (isPixelMode) Color.Transparent else palette.surface.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(if (isPixelMode) 0.dp else 24.dp),
+                shadowElevation = if (isPixelMode) 0.dp else 8.dp,
+                border = null,
+                modifier = navShellModifier
             ) {
-                val tabWidth = (maxWidth / routes.size).coerceAtLeast(0.dp)
-                val baseWidthDp = (tabWidth - 6.dp).coerceAtLeast(0.dp)
-                val speedMag = abs(dragVelocityNorm).coerceIn(0f, 1f)
-                val curvedSpeed = kotlin.math.sqrt(speedMag.toDouble()).toFloat()
-                val leadElasticDp = if (isMultiDragging) tabWidth * (0.72f * curvedSpeed) else 0.dp
-                val tailDragDp = if (isMultiDragging) tabWidth * (0.24f * curvedSpeed) else 0.dp
-
-                val draggingVisuallyLeft = dragVelocityNorm < -0.04f
-                val draggingVisuallyRight = dragVelocityNorm > 0.04f
-
-                val leftOffsetShift = when {
-                    draggingVisuallyLeft -> -leadElasticDp
-                    draggingVisuallyRight -> tailDragDp * 0.45f
-                    else -> 0.dp
-                }
-                val rightOffsetShift = when {
-                    draggingVisuallyRight -> leadElasticDp
-                    draggingVisuallyLeft -> -tailDragDp * 0.45f
-                    else -> 0.dp
-                }
-
-                val activeTargetFloat = if (isMultiDragging) freeFloatIndex else selectedIndex.toFloat()
-                val targetLeft = (tabWidth * activeTargetFloat + 3.dp + leftOffsetShift)
-                    .coerceIn(0.dp, (maxWidth - baseWidthDp).coerceAtLeast(0.dp))
-                val targetRight = (tabWidth * (activeTargetFloat + 1f) - 3.dp + rightOffsetShift)
-                    .coerceIn((targetLeft + baseWidthDp).coerceAtMost(maxWidth), maxWidth)
-
-                val leftEdge by animateDpAsState(
-                    targetValue = targetLeft,
-                    animationSpec = when {
-                        isMultiDragging && draggingVisuallyLeft -> spring(
-                            dampingRatio = 0.56f,
-                            stiffness = Spring.StiffnessHigh
-                        )
-                        isMultiDragging -> spring(
-                            dampingRatio = 0.62f,
-                            stiffness = 290f
-                        )
-                        !movingRight -> tween(durationMillis = 150, easing = fastLeadEasing)
-                        else -> tween(durationMillis = 220, delayMillis = 35, easing = trailingUnextendEasing)
-                    },
-                    label = "elastic_left_edge"
-                )
-                val rightEdge by animateDpAsState(
-                    targetValue = targetRight,
-                    animationSpec = when {
-                        isMultiDragging && draggingVisuallyRight -> spring(
-                            dampingRatio = 0.56f,
-                            stiffness = Spring.StiffnessHigh
-                        )
-                        isMultiDragging -> spring(
-                            dampingRatio = 0.62f,
-                            stiffness = 290f
-                        )
-                        movingRight -> tween(durationMillis = 150, easing = fastLeadEasing)
-                        else -> tween(durationMillis = 220, delayMillis = 35, easing = trailingUnextendEasing)
-                    },
-                    label = "elastic_right_edge"
-                )
-
-                val pillLeft = minOf(leftEdge, rightEdge).coerceAtLeast(0.dp)
-                val pillWidth = (maxOf(leftEdge, rightEdge) - pillLeft)
-                    .coerceAtLeast(baseWidthDp)
-                    .coerceAtLeast(0.dp)
-
-                Box(
-                    modifier = if (isPixelMode) {
-                        Modifier
-                            .offset(x = pillLeft)
-                            .width(pillWidth)
-                            .height(54.dp)
-                            .pixelNineSliceBackground(
-                                fillColor = palette.primarySoft,
-                                borderColor = palette.primary,
-                                pixelScaleDp = 2.dp,
-                                borderless = false
-                            )
-                    } else {
-                        Modifier
-                            .offset(x = pillLeft)
-                            .width(pillWidth)
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(palette.primarySoft)
-                    }
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
                 ) {
-                    routes.forEachIndexed { idx, dest ->
-                        val selected = idx == selectedIndex
-                        val tint = if (selected) palette.primaryText else palette.textSecondary
-                        val interaction = remember { MutableInteractionSource() }
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .weight(1f)
+                    val tabWidth = (maxWidth / routes.size).coerceAtLeast(0.dp)
+                    val baseWidthDp = (tabWidth - 6.dp).coerceAtLeast(0.dp)
+
+                    val posFloat = pillPosAnim.value.coerceIn(0f, routes.lastIndex.toFloat())
+                    val stretchSigned = pillStretchAnim.value.coerceIn(-0.34f, 0.34f)
+                    val extraWidthDp = tabWidth * abs(stretchSigned)
+                    val leftShiftDp = if (stretchSigned < 0f) -extraWidthDp else 0.dp
+
+                    val pillLeft = (tabWidth * posFloat + 3.dp + leftShiftDp)
+                        .coerceIn(0.dp, (maxWidth - baseWidthDp).coerceAtLeast(0.dp))
+                    val pillRight = (tabWidth * (posFloat + 1f) - 3.dp + if (stretchSigned > 0f) extraWidthDp else 0.dp)
+                        .coerceIn((pillLeft + baseWidthDp).coerceAtMost(maxWidth), maxWidth)
+                    val pillWidth = (pillRight - pillLeft)
+                        .coerceAtLeast(baseWidthDp)
+                        .coerceAtLeast(0.dp)
+
+                    Box(
+                        modifier = if (isPixelMode) {
+                            Modifier
+                                .offset(x = pillLeft)
+                                .width(pillWidth)
                                 .height(54.dp)
-                                .clickable(
-                                    interactionSource = interaction,
-                                    indication = null,
-                                    onClick = {
-                                        onSelect(dest)
-                                        if (isBarLifted) {
-                                            activityNonce++
+                                .pixelNineSliceBackground(
+                                    fillColor = palette.primarySoft,
+                                    borderColor = palette.primary,
+                                    pixelScaleDp = 2.dp,
+                                    borderless = false
+                                )
+                        } else {
+                            Modifier
+                                .offset(x = pillLeft)
+                                .width(pillWidth)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(palette.primarySoft)
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        routes.forEachIndexed { idx, dest ->
+                            val selected = idx == activeDisplayIndex
+                            val tint = if (selected) palette.primaryText else palette.textSecondary
+                            val interaction = remember { MutableInteractionSource() }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(54.dp)
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        onClick = {
+                                            onSelect(dest)
+                                            if (isBarLifted) {
+                                                activityNonce++
+                                            }
                                         }
-                                    }
-                                )
-                        ) {
-                            if (isPixelMode) {
-                                PixelIcon(
-                                    resId = dest.pixelIconRes,
-                                    contentDescription = dest.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = dest.icon,
-                                    contentDescription = dest.label,
-                                    tint = tint,
-                                    modifier = Modifier.size(20.dp)
+                                    )
+                            ) {
+                                if (isPixelMode) {
+                                    PixelIcon(
+                                        resId = dest.pixelIconRes,
+                                        contentDescription = dest.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = dest.icon,
+                                        contentDescription = dest.label,
+                                        tint = tint,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = dest.label,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelSmall.copy(color = tint)
                                 )
                             }
-                            Spacer(Modifier.height(3.dp))
-                            Text(
-                                text = dest.label,
-                                maxLines = 1,
-                                style = MaterialTheme.typography.labelSmall.copy(color = tint)
-                            )
                         }
                     }
                 }
             }
         }
-    }
     }
 }

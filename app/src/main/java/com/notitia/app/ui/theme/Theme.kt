@@ -36,13 +36,13 @@ val ZtNatureBodyFont = FontFamily(
     Font(R.font.ztnature_medium, FontWeight.Medium)
 )
 
-val BpDotsSquareBoldFont = FontFamily(
-    Font(R.font.bpdots_square_bold, FontWeight.Thin),
-    Font(R.font.bpdots_square_bold, FontWeight.Normal),
-    Font(R.font.bpdots_square_bold, FontWeight.Medium),
-    Font(R.font.bpdots_square_bold, FontWeight.SemiBold),
-    Font(R.font.bpdots_square_bold, FontWeight.Bold),
-    Font(R.font.bpdots_square_bold, FontWeight.Black)
+val MonocraftPixelFont = FontFamily(
+    Font(R.font.monocraft, FontWeight.Thin),
+    Font(R.font.monocraft, FontWeight.Normal),
+    Font(R.font.monocraft_semibold, FontWeight.Medium),
+    Font(R.font.monocraft_semibold, FontWeight.SemiBold),
+    Font(R.font.monocraft_semibold, FontWeight.Bold),
+    Font(R.font.monocraft_semibold, FontWeight.Black)
 )
 
 enum class ThemeMode(val label: String, val isDark: Boolean) {
@@ -67,67 +67,73 @@ private fun buildTypography(palette: NotitiaPalette, pixelArtMode: Boolean): Typ
     if (pixelArtMode) {
         return Typography(
             headlineSmall = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 21.sp,
+                fontFamily = MonocraftPixelFont,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.2.sp,
+                lineHeight = 24.sp,
                 color = palette.textPrimary
             ),
             titleLarge = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 18.sp,
+                fontFamily = MonocraftPixelFont,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
+                lineHeight = 22.sp,
                 color = palette.textPrimary
             ),
             titleMedium = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            ),
-            titleSmall = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            ),
-            bodyLarge = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
+                fontFamily = MonocraftPixelFont,
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Normal,
-                lineHeight = 20.sp,
-                color = palette.textPrimary
-            ),
-            bodyMedium = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Bold,
                 lineHeight = 19.sp,
                 color = palette.textPrimary
             ),
-            bodySmall = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 11.sp,
+            titleSmall = TextStyle(
+                fontFamily = MonocraftPixelFont,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                lineHeight = 18.sp,
+                color = palette.textPrimary
+            ),
+            bodyLarge = TextStyle(
+                fontFamily = MonocraftPixelFont,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Normal,
-                lineHeight = 15.sp,
+                lineHeight = 18.sp,
+                color = palette.textPrimary
+            ),
+            bodyMedium = TextStyle(
+                fontFamily = MonocraftPixelFont,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 17.sp,
+                color = palette.textPrimary
+            ),
+            bodySmall = TextStyle(
+                fontFamily = MonocraftPixelFont,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Normal,
+                lineHeight = 14.sp,
                 color = palette.textSecondary
             ),
             labelLarge = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
+                fontFamily = MonocraftPixelFont,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
+                lineHeight = 16.sp,
                 color = palette.textPrimary
             ),
             labelMedium = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 11.sp,
+                fontFamily = MonocraftPixelFont,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
+                lineHeight = 13.sp,
                 color = palette.textSecondary
             ),
             labelSmall = TextStyle(
-                fontFamily = BpDotsSquareBoldFont,
-                fontSize = 10.sp,
+                fontFamily = MonocraftPixelFont,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Normal,
+                lineHeight = 11.sp,
                 color = palette.textSecondary
             )
         )

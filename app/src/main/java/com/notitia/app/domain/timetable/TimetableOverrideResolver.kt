@@ -9,6 +9,7 @@ data class ResolvedTimetableSlot(
     val isTheory: Boolean,
     val isReplaced: Boolean = false,
     val isMovedOverride: Boolean = false,
+    val isRelocated: Boolean = false,
     val replacedNonFreeSlot: Boolean = false,
     val replacementMessageId: Long? = null
 )
@@ -65,12 +66,19 @@ object TimetableOverrideResolver {
                 ovr.isLabOverride == true -> false
                 else -> !lab && (ovr.subjectCode == "ADVISORY" || SubjectMatcher.isRegularTheorySubject(slotEntity))
             }
+            val isVenueRelocated = prevSlot != null &&
+                !prevSlot.isBreak &&
+                !ovr.isMoved &&
+                prevSlot.subjectCode == ovr.subjectCode &&
+                ovr.room.isNotBlank() &&
+                !prevSlot.room.equals(ovr.room, ignoreCase = true)
             periodSlots[ovr.periodNumber] = ResolvedTimetableSlot(
                 slot = slotEntity,
                 isLab = lab,
                 isTheory = theory,
                 isReplaced = true,
                 isMovedOverride = ovr.isMoved,
+                isRelocated = isVenueRelocated,
                 replacedNonFreeSlot = wasNonFreeSlot,
                 replacementMessageId = ovr.sourceMessageId
             )
@@ -95,7 +103,8 @@ object TimetableOverrideResolver {
                         cur.slot.subjectCode == next.slot.subjectCode &&
                         cur.slot.title == next.slot.title &&
                         cur.isLab == next.isLab &&
-                        cur.isMovedOverride == next.isMovedOverride
+                        cur.isMovedOverride == next.isMovedOverride &&
+                        cur.isRelocated == next.isRelocated
                 } else {
                     false
                 }

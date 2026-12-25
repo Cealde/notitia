@@ -111,7 +111,7 @@ fun CalendarScreen(
                                     resId = R.drawable.pixel_arrow_left,
                                     contentDescription = "Previous month",
                                     tint = palette.textPrimary,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(width = 8.dp, height = 14.dp)
                                 )
                             } else {
                                 Icon(
@@ -131,7 +131,7 @@ fun CalendarScreen(
                                     resId = R.drawable.pixel_arrow_right,
                                     contentDescription = "Next month",
                                     tint = palette.textPrimary,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(width = 8.dp, height = 14.dp)
                                 )
                             } else {
                                 Icon(
@@ -195,9 +195,9 @@ fun CalendarScreen(
                     style = MaterialTheme.typography.titleSmall
                 )
                 state.selectedDateHoliday?.let { holiday ->
-                    Surface(
+                    NotitiaPill(
                         color = palette.dangerSoft,
-                        shape = RoundedCornerShape(6.dp)
+                        cornerRadius = 6.dp
                     ) {
                         Text(
                             text = holiday.title,
@@ -415,11 +415,11 @@ private fun CalendarNecessityCard(
             if (LocalPixelArtMode.current) {
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 22.dp)
+                        .size(width = 40.dp, height = 32.dp)
                         .pixelPillContainerBackground(
                             fillColor = palette.successSoft,
                             borderless = true,
-                            pixelScaleDp = 1.dp
+                            pixelScaleDp = 2.dp
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -427,7 +427,7 @@ private fun CalendarNecessityCard(
                         resId = R.drawable.pixel_icon_tasks,
                         contentDescription = "Necessity",
                         tint = palette.success,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -444,9 +444,9 @@ private fun CalendarNecessityCard(
                     )
                 }
             }
-            Surface(
+            NotitiaPill(
                 color = palette.primarySoft,
-                shape = RoundedCornerShape(8.dp)
+                cornerRadius = 8.dp
             ) {
                 Text(
                     text = "Necessity",
@@ -524,6 +524,7 @@ private fun MonthGrid(
                                 fillColor = if (bg == Color.Transparent) Color.Transparent else bg,
                                 borderColor = if (isToday && !isSelected) palette.primary else bg,
                                 bordered = isToday && !isSelected,
+                                useLargeCircle = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)

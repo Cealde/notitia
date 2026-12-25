@@ -2,6 +2,8 @@ package com.notitia.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -546,19 +548,23 @@ fun TodoItemCard(
             .trim()
     }
     val formattedTitle = remember(item.title, selectedElective) {
-        formatSubjectNameFirst(item.title, selectedElective)
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        normalizePreservingNewlines(formatSubjectNameFirst(item.title, selectedElective))
     }
     val formattedNotes = remember(item.notes) {
-        item.notes?.replace(Regex("\\s+"), " ")?.trim()
+        item.notes?.let { normalizePreservingNewlines(it) }
     }
+
+    var isExpanded by remember(item.id) { mutableStateOf(false) }
+    var hasTextOverflow by remember(item.id) { mutableStateOf(false) }
 
     NotitiaCard(
         color = cardColor,
         cornerRadius = 14.dp,
         borderless = false,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(250, easing = FastOutSlowInEasing))
+            .clickable { isExpanded = !isExpanded }
     ) {
         Row(
             modifier = Modifier.padding(
@@ -587,8 +593,13 @@ fun TodoItemCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = formattedTitle,
-                    maxLines = 2,
+                    maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { layout ->
+                        if (!isExpanded && layout.hasVisualOverflow) {
+                            hasTextOverflow = true
+                        }
+                    },
                     style = MaterialTheme.typography.titleSmall.copy(
                         color = if (showAsDone) palette.textSecondary else palette.textPrimary,
                         textDecoration = if (showAsDone) TextDecoration.LineThrough else TextDecoration.None
@@ -604,12 +615,24 @@ fun TodoItemCard(
                     ) {
                         Text(
                             text = formattedNotes,
-                            maxLines = 2,
+                            maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { layout ->
+                                if (!isExpanded && layout.hasVisualOverflow) {
+                                    hasTextOverflow = true
+                                }
+                            },
                             style = MaterialTheme.typography.bodySmall.copy(color = palette.primaryText),
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp)
                         )
                     }
+                }
+                if (hasTextOverflow || isExpanded) {
+                    Text(
+                        text = if (isExpanded) "Show less" else "Tap to read more",
+                        style = MaterialTheme.typography.labelSmall.copy(color = palette.primaryText),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -734,12 +757,10 @@ fun TodoItemCard(
                     }
 
                     if (isAssignmentTask && onToggleDone != null) {
-                        Surface(
+                        NotitiaPill(
                             color = if (item.isDone) palette.successSoft else palette.primarySoft,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onToggleDone)
+                            cornerRadius = 8.dp,
+                            modifier = Modifier.clickable(onClick = onToggleDone)
                         ) {
                             Text(
                                 text = if (item.isDone) "Completed" else "Done",
@@ -776,6 +797,16 @@ fun TodoItemCard(
             }
         }
     }
+}
+
+private fun normalizePreservingNewlines(text: String): String {
+    return text
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .lines()
+        .joinToString("\n") { line -> line.replace(Regex("[ \\t]+"), " ").trim() }
+        .replace(Regex("\\n{3,}"), "\n\n")
+        .trim()
 }
 
 private fun formatSubjectNameFirst(raw: String, selectedElective: ElectiveOption?): String {

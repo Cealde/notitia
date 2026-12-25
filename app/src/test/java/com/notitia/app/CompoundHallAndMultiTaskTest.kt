@@ -405,6 +405,12 @@ class CompoundHallAndMultiTaskTest {
         assertEquals(listOf(6), daaPlan.replacedPeriods)
         assertEquals("23CSE211", daaPlan.overrides.first().subjectCode)
         assertEquals("S102B", daaPlan.overrides.first().room)
+        val daaResolved = TimetableOverrideResolver.resolveDaySlots(
+            baseSlots = slots.filter { it.dayOfWeek == "TUE" },
+            overrides = daaPlan.overrides,
+            dayKey = "TUE"
+        ).first { it.slot.startPeriod == 6 }
+        assertTrue("Venue-only room update should be tagged RELOCATED", daaResolved.isRelocated)
 
         // 2) "come to s102B" -> CLASS_REPLACED (NOT TEACHER_ALERT!)
         val comeText = "come to s102B"

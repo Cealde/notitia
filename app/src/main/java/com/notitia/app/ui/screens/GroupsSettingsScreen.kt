@@ -75,6 +75,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.notitia.app.BuildConfig
 import com.notitia.app.MainActivity
 import com.notitia.app.R
+import com.notitia.app.domain.appearance.AppIconSwitcher
 import com.notitia.app.domain.security.AppLockHelper
 import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.AppUpdateInfo
@@ -237,9 +238,10 @@ fun GroupsSettingsScreen(
 
         if (groups.isEmpty()) {
             item {
-                Surface(
+                NotitiaCard(
                     color = palette.surface,
-                    shape = RoundedCornerShape(14.dp),
+                    cornerRadius = 14.dp,
+                    borderless = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -1248,7 +1250,10 @@ fun GroupsSettingsScreen(
                         }
                         NotitiaSwitch(
                             checked = pixelArtMode,
-                            onCheckedChange = { viewModel.setPixelArtMode(it) }
+                            onCheckedChange = { enabled ->
+                                viewModel.setPixelArtMode(enabled)
+                                AppIconSwitcher.syncLauncherIcon(context, enabled)
+                            }
                         )
                     }
 
@@ -1269,7 +1274,7 @@ fun GroupsSettingsScreen(
                                 resId = resId,
                                 contentDescription = desc,
                                 tint = palette.primaryText,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -1680,9 +1685,10 @@ private fun WatchedGroupCard(
             .format(Instant.ofEpochMilli(group.lastSeenAt))
     }
 
-    Surface(
+    NotitiaCard(
         color = palette.surface,
-        shape = RoundedCornerShape(14.dp),
+        cornerRadius = 14.dp,
+        borderless = true,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)

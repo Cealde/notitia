@@ -196,7 +196,7 @@ fun TimetableScreen(
                                     resId = if (state.todayOnly) R.drawable.pixel_arrow_down else R.drawable.pixel_arrow_up,
                                     contentDescription = if (state.todayOnly) "Show all days" else "Show today only",
                                     tint = if (state.todayOnly) palette.primaryText else palette.textSecondary,
-                                    modifier = Modifier.size(12.dp)
+                                    modifier = Modifier.size(width = 12.dp, height = 6.dp)
                                 )
                             } else {
                                 Icon(
@@ -343,7 +343,7 @@ fun TimetableScreen(
                                                         modifier = Modifier.pixelPillContainerBackground(
                                                             fillColor = palette.primary,
                                                             borderless = true,
-                                                            pixelScaleDp = 1.dp
+                                                            pixelScaleDp = 2.dp
                                                         )
                                                     ) {
                                                         Text(
@@ -351,7 +351,7 @@ fun TimetableScreen(
                                                             color = palette.onPrimary,
                                                             style = MaterialTheme.typography.labelSmall.copy(
                                                                 color = palette.onPrimary,
-                                                                fontSize = 8.sp
+                                                                fontSize = 7.sp
                                                             ),
                                                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                         )
@@ -428,7 +428,8 @@ fun TimetableScreen(
                                                     isTheory = resolved.isTheory,
                                                     isReplaced = resolved.isReplaced,
                                                     isMovedOverride = resolved.isMovedOverride,
-                                            replacedNonFreeSlot = resolved.replacedNonFreeSlot,
+                                                    isRelocated = resolved.isRelocated,
+                                                    replacedNonFreeSlot = resolved.replacedNonFreeSlot,
                                                     selectedElective = if (isElectiveSlot) elective else null,
                                                     isFadedFree = isFadedFree,
                                                     isSelfLearning = isSelfLearning,
@@ -603,7 +604,7 @@ private fun WrappedSingleDayTimetable(
                                             resId = R.drawable.pixel_arrow_down,
                                             contentDescription = "Show all days",
                                             tint = palette.primaryText,
-                                            modifier = Modifier.size(11.dp)
+                                            modifier = Modifier.size(width = 12.dp, height = 6.dp)
                                         )
                                     } else {
                                         Icon(
@@ -772,6 +773,7 @@ private fun WrappedSingleDayTimetable(
                                             isTheory = resolved.isTheory,
                                             isReplaced = resolved.isReplaced,
                                             isMovedOverride = resolved.isMovedOverride,
+                                            isRelocated = resolved.isRelocated,
                                             replacedNonFreeSlot = resolved.replacedNonFreeSlot,
                                             selectedElective = if (isElectiveSlot) selectedElective else null,
                                             isFadedFree = isFadedFree,
@@ -936,7 +938,7 @@ private fun LiveHourProgressCard(
                                 resId = R.drawable.pixel_icon_location,
                                 contentDescription = "Classroom",
                                 tint = palette.primaryText,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         } else {
                             Icon(
@@ -979,6 +981,7 @@ private fun TimetableCell(
     isTheory: Boolean,
     isReplaced: Boolean,
     isMovedOverride: Boolean,
+    isRelocated: Boolean = false,
     replacedNonFreeSlot: Boolean = false,
     selectedElective: ElectiveOption?,
     isFadedFree: Boolean,
@@ -1123,11 +1126,13 @@ private fun TimetableCell(
                     } else if (isReplaced) {
                         val badgeLabel = when {
                             isMovedOverride -> "MOVED"
+                            isRelocated -> "RELOCATED"
                             replacedNonFreeSlot -> "REPLACED"
                             else -> "ADDED"
                         }
                         val badgeColor = when {
                             isMovedOverride -> palette.primary
+                            isRelocated -> Color(0xFF0F766E)
                             replacedNonFreeSlot -> Color(0xFF0E7490)
                             else -> palette.success
                         }

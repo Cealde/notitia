@@ -261,11 +261,17 @@ fun PixelCircleBox(
     fillColor: Color,
     borderColor: Color = pixelOutlineColor(),
     bordered: Boolean = false,
+    useLargeCircle: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val context = LocalContext.current
-    val resId = if (bordered) R.drawable.pixel_circle_bordered else R.drawable.pixel_circle_borderless
+    val resId = when {
+        useLargeCircle && bordered -> R.drawable.pixel_circle_cal_bordered
+        useLargeCircle -> R.drawable.pixel_circle_cal_borderless
+        bordered -> R.drawable.pixel_circle_bordered
+        else -> R.drawable.pixel_circle_borderless
+    }
     val fillArgb = fillColor.toArgb()
     val borderArgb = borderColor.toArgb()
     val image = remember(context, resId, fillArgb, borderArgb) {
@@ -279,7 +285,10 @@ fun PixelCircleBox(
     }
     Box(
         modifier = modifier.drawBehind {
-            val side = minOf(size.width, size.height).roundToInt().coerceAtLeast(1)
+            // Render at exact native * 2dp when it fits (20x20 -> 40dp, 24x24 -> 48dp), else clamp to box side.
+            val targetPx = (image.width * 2f).dp.toPx().roundToInt()
+            val maxSide = minOf(size.width, size.height).roundToInt().coerceAtLeast(1)
+            val side = minOf(targetPx, maxSide).coerceAtLeast(1)
             val ox = ((size.width - side) / 2f).roundToInt()
             val oy = ((size.height - side) / 2f).roundToInt()
             drawImage(
@@ -636,7 +645,7 @@ fun NotitiaPill(
             modifier = modifier.pixelNineSliceBackground(
                 fillColor = color,
                 borderColor = borderColor,
-                pixelScaleDp = 1.dp,
+                pixelScaleDp = 2.dp,
                 borderless = borderless
             ),
             contentAlignment = Alignment.Center,

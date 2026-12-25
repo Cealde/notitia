@@ -323,10 +323,13 @@ fun MinimalFilterPill(
 fun CategoryBadge(
     category: MessageCategory,
     onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isRelocated: Boolean = false
 ) {
     val palette = NotitiaColors.current
-    val (label, bg, fg) = when (category) {
+    val (label, bg, fg) = if (category == MessageCategory.CLASS_REPLACED && isRelocated) {
+        Triple("Relocated", Color(0xFF0F766E).copy(alpha = if (palette.isDark) 0.30f else 0.16f), if (palette.isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E))
+    } else when (category) {
         MessageCategory.ASSIGNMENT -> Triple("Assignment", palette.accentSoft, palette.accentText)
         MessageCategory.TEST_EXAM -> Triple("Test / Interim", palette.dangerSoft, palette.danger)
         MessageCategory.MISSED_TEST -> Triple("Missed Test · Action Needed", palette.accentSoft, palette.primaryText)
@@ -342,7 +345,7 @@ fun CategoryBadge(
     if (LocalPixelArtMode.current) {
         Box(
             modifier = modifier
-                .pixelNineSliceBackground(fillColor = bg, pixelScaleDp = 1.dp, borderless = false)
+                .pixelNineSliceBackground(fillColor = bg, pixelScaleDp = 2.dp, borderless = false)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center

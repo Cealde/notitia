@@ -6,12 +6,15 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.notitia.app.data.local.MessageCategory
@@ -74,6 +78,7 @@ import com.notitia.app.ui.components.MinimalTextButton
 import com.notitia.app.ui.components.MinimalTonalButton
 import com.notitia.app.ui.components.NotitiaCard
 import com.notitia.app.ui.components.NotitiaPill
+import com.notitia.app.domain.timetable.RoomExtractor
 import com.notitia.app.domain.timetable.SubjectMatcher
 import com.notitia.app.ui.components.SectionHeader
 import com.notitia.app.ui.components.horizontalSwipeNavigation
@@ -97,10 +102,19 @@ fun FeedScreen(
     val filters = FeedCategoryFilter.entries
     val categoryListState = rememberLazyListState()
     val groupListState = rememberLazyListState()
+    val feedListState = rememberLazyListState()
     var rootHeightPx by remember { mutableIntStateOf(0) }
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
 
     val doubleTapSlopPx = with(LocalDensity.current) { 20.dp.toPx() }
+
+    LaunchedEffect(Unit) {
+        feedListState.scrollToItem(0)
+    }
+
+    LaunchedEffect(state.selectedCategoryFilter, state.selectedGroup) {
+        feedListState.scrollToItem(0)
+    }
 
     LaunchedEffect(state.selectedCategoryFilter) {
         val idx = filters.indexOf(state.selectedCategoryFilter)
@@ -242,6 +256,7 @@ fun FeedScreen(
                     )
                 } else {
                     LazyColumn(
+                        state = feedListState,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -436,6 +451,11 @@ private fun FeedMessageCard(
 ) {
     val palette = NotitiaColors.current
     val isMissedTest = message.category == MessageCategory.MISSED_TEST
+    val isRelocated = remember(message.category, message.text) {
+        isRelocatedFeedMessage(message)
+    }
+    var isExpanded by remember(message.id) { mutableStateOf(false) }
+    var hasOverflow by remember(message.id) { mutableStateOf(false) }
     val timeFormatted = remember(message.timestamp) {
         DateTimeFormatter.ofPattern("d MMM, h:mm a")
             .withZone(ZoneId.systemDefault())
@@ -447,7 +467,10 @@ private fun FeedMessageCard(
         cornerRadius = 14.dp,
         borderColor = if (isMissedTest) palette.primary else com.notitia.app.ui.components.pixelOutlineColor(),
         borderless = false,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(250, easing = FastOutSlowInEasing))
+            .clickable { isExpanded = !isExpanded }
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -485,8 +508,22 @@ private fun FeedMessageCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = message.text,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (isExpanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout ->
+                    if (!isExpanded) {
+                        hasOverflow = layout.hasVisualOverflow
+                    }
+                }
             )
+            if (hasOverflow || isExpanded) {
+                Text(
+                    text = if (isExpanded) "Show less" else "Tap to read more",
+                    style = MaterialTheme.typography.labelSmall.copy(color = palette.primaryText),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
 
             Spacer(Modifier.height(10.dp))
             Row(
@@ -499,7 +536,7 @@ private fun FeedMessageCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    CategoryBadge(category = message.category, onClick = onCategoryClick)
+                    CategoryBadge(category = message.category, onClick = onCategoryClick, isRelocated = isRelocated)
 
                     if (!message.detectedSubjectCode.isNullOrBlank()) {
                         val subjectLabel = SubjectMatcher.shortSubjectNames[message.detectedSubjectCode]
@@ -558,6 +595,16 @@ private fun FeedMessageCard(
             }
         }
     }
+}
+
+private fun isRelocatedFeedMessage(message: MessageEntity): Boolean {
+    if (message.category != MessageCategory.CLASS_REPLACED) return false
+    if (RoomExtractor.extractRooms(message.text).isEmpty()) return false
+    val lower = message.text.lowercase()
+    val hasSubjectSwap = Regex(
+        """\b(?:replaced|substituted)\s+(?:with|by)\b|\binstead\s+of\b|\bin\s+place\s+of\b|\btaken\s+by\b|\bhandled\s+by\b|\bpre-?poned\b|\bpost-?poned\b"""
+    ).containsMatchIn(lower)
+    return !hasSubjectSwap
 }
 
 private fun performSubtleDoubleTapVibrate(context: Context, haptic: HapticFeedback) {

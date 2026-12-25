@@ -8,4 +8,13 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <style name="Theme.Notitia.Pixel" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_dark_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_dark_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_pixel</item>
+        <item name="android:windowSplashScreenBrandingImage">@drawable/ic_splash_branding_cldp</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

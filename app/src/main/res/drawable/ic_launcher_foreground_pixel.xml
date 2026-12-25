@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Pixelised Notitia ribbon (54x54 grid, exact 2-unit cells) with HD smooth vertical gradient -->
+    <path android:pathData="M48,38h10v2h-10z M66,38h6v2h-6z M44,40h16v2h-16z M66,40h8v2h-8z M46,42h14v2h-14z M68,42h8v2h-8z M48,44h14v2h-14z M68,44h8v2h-8z M36,46h8v2h-8z M48,46h14v2h-14z M68,46h8v2h-8z M36,48h8v2h-8z M48,48h14v2h-14z M68,48h8v2h-8z M34,50h10v2h-10z M48,50h14v2h-14z M66,50h10v2h-10z M34,52h8v2h-8z M48,52h14v2h-14z M66,52h10v2h-10z M34,54h8v2h-8z M48,54h12v2h-12z M66,54h8v2h-8z M32,56h10v2h-10z M48,56h12v2h-12z M64,56h10v2h-10z M32,58h8v2h-8z M48,58h12v2h-12z M62,58h10v2h-10z M32,60h8v2h-8z M46,60h26v2h-26z M32,62h8v2h-8z M46,62h24v2h-24z M34,64h6v2h-6z M48,64h20v2h-20z M34,66h8v2h-8z M48,66h18v2h-18z M38,68h4v2h-4z M50,68h12v2h-12z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="72"
+                android:endX="54"
+                android:endY="36"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFB6B6B6" />
+                <item android:offset="1.0" android:color="#FFFFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

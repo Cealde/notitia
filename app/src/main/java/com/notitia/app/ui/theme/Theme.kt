@@ -46,12 +46,14 @@ val MonocraftPixelFont = FontFamily(
 )
 
 enum class ThemeMode(val label: String, val isDark: Boolean) {
-    CRIMSON_MIST("Azure Rose", false),
+    CRIMSON_MIST("Rosy White", false),
     ARCTIC_MINT("Arctic Mint", false),
-    PAPER_COBALT("Ivory Cobalt", false),
+    PAPER_COBALT("Lightest Blue", false),
+    FOREST_SAGE("Forest Sage", false),
     MIDNIGHT_CRIMSON("Midnight Rose", true),
     JET_BLACK("Jet Black", true),
-    DEEP_OCEAN("Abyssal Teal", true);
+    DEEP_OCEAN("Tinted Teal", true),
+    CHARCOAL_GOLD("Charcoal Gold", true);
 
     companion object {
         fun fromStorage(raw: String?, systemDark: Boolean = false): ThemeMode = when (raw?.uppercase()) {
@@ -256,9 +258,11 @@ fun NotitiaTheme(
         ThemeMode.CRIMSON_MIST -> LightCrimsonMistPalette
         ThemeMode.ARCTIC_MINT -> LightArcticMintPalette
         ThemeMode.PAPER_COBALT -> LightPaperCobaltPalette
+        ThemeMode.FOREST_SAGE -> LightForestSagePalette
         ThemeMode.MIDNIGHT_CRIMSON -> DarkMidnightCrimsonPalette
         ThemeMode.JET_BLACK -> DarkJetBlackPalette
         ThemeMode.DEEP_OCEAN -> DarkDeepOceanPalette
+        ThemeMode.CHARCOAL_GOLD -> DarkCharcoalGoldPalette
     }
     val useDark = targetPalette.isDark
     val palette = animatePalette(targetPalette)

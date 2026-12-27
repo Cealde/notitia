@@ -26,12 +26,18 @@ class AppUpdateWorker(
             return Result.success()
         }
         val dismissedTag = prefs.dismissedUpdateTag.first()
+        val updateNotifEnabled = prefs.updateNotificationsEnabled.first()
+        val lastNotifiedTag = prefs.lastNotifiedUpdateTag.first()
 
         return when (val result = AppUpdateChecker.checkForUpdate()) {
             is UpdateCheckResult.UpdateAvailable -> {
                 prefs.setLastUpdateCheckMillis(System.currentTimeMillis())
-                if (result.info.tagName != dismissedTag) {
+                if (updateNotifEnabled &&
+                    result.info.tagName != dismissedTag &&
+                    result.info.tagName != lastNotifiedTag
+                ) {
                     AppUpdateNotifier.notifyUpdateAvailable(applicationContext, result.info)
+                    prefs.setLastNotifiedUpdateTag(result.info.tagName)
                 }
                 Result.success()
             }

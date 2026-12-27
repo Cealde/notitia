@@ -232,6 +232,12 @@ fun NotitiaAppRoot(
         if (result is UpdateCheckResult.UpdateAvailable) {
             val dismissed = container.userPreferences.dismissedUpdateTag.first()
             if (result.info.tagName != dismissed) {
+                val updateNotifEnabled = container.userPreferences.updateNotificationsEnabled.first()
+                val lastNotifiedTag = container.userPreferences.lastNotifiedUpdateTag.first()
+                if (updateNotifEnabled && result.info.tagName != lastNotifiedTag) {
+                    com.notitia.app.domain.update.AppUpdateNotifier.notifyUpdateAvailable(appContext, result.info)
+                    container.userPreferences.setLastNotifiedUpdateTag(result.info.tagName)
+                }
                 availableUpdate = result.info
             }
         }
@@ -1156,7 +1162,7 @@ private fun FloatingElasticBottomBar(
         (if (barHeightPx > 0) barHeightPx.toFloat() else 64.dp.toPx()).toDp()
     }
     val barLiftOffsetY by animateDpAsState(
-        targetValue = if (isBarLifted) -barHeightDp else 0.dp,
+        targetValue = if (isBarLifted) -barHeightDp * 1.45f else 0.dp,
         animationSpec = spring(
             dampingRatio = 0.80f,
             stiffness = Spring.StiffnessMediumLow

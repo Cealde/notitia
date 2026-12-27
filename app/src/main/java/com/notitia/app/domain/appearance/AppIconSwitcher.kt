@@ -43,9 +43,16 @@ object AppIconSwitcher {
         pendingPixelArtMode = pixelArtMode
     }
 
+    fun scheduleLauncherIconSync(context: Context, pixelArtMode: Boolean) {
+        // If toggling back leaves the launcher icon identical to what's already active,
+        // clear the pending switch so we never touch PackageManager or risk closing the app.
+        pendingPixelArtMode = if (needsSync(context, pixelArtMode)) pixelArtMode else null
+    }
+
     fun applyPendingLauncherIconSync(context: Context) {
         val target = pendingPixelArtMode ?: return
         pendingPixelArtMode = null
+        if (!needsSync(context.applicationContext, target)) return
         runCatching { syncLauncherIcon(context.applicationContext, target) }
     }
 

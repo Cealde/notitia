@@ -141,6 +141,9 @@ class GroupsSettingsViewModel(
     val cutInternetAccess: StateFlow<Boolean> = userPreferences.cutInternetAccess
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val updateNotificationsEnabled: StateFlow<Boolean> = userPreferences.updateNotificationsEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     private val _exportedJson = MutableStateFlow<String?>(null)
     val exportedJson: StateFlow<String?> = _exportedJson.asStateFlow()
 
@@ -188,6 +191,16 @@ class GroupsSettingsViewModel(
                 AppUpdateWorker.schedulePeriodicCheck(context)
                 showBanner("Internet access restored — GitHub update checks re-enabled")
             }
+        }
+    }
+
+    fun setUpdateNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setUpdateNotificationsEnabled(enabled)
+            showBanner(
+                if (enabled) "Update notifications enabled"
+                else "Update notifications turned off"
+            )
         }
     }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.2
+- Added two new themes: **Forest Sage** (light) and **Charcoal Gold** (dark).
+- Stacked the **Jump to Section** options cleanly so you don't need to scroll sideways, added a dedicated **Notifications** section, and removed the Pixel Art jump button.
+- Separated Settings into individual cards (Appearance, Preferences, Notifications, Permissions, Timetable, Profile & Batch, Internet, Updates, and Pixel Art).
+- Jumping to a Settings section now scrolls it toward the middle of the screen with a gentle highlight fade.
+- Added a smooth slide animation when clicking **Show more** / **Show less** in Watched WhatsApp Groups.
+- Swiping up on the bottom bar now lifts it slightly higher.
+- Simplified the scroll-to-top button to a sleek icon-only button.
+- The **Pixel Art Appearance** toggle switch is now pixelated too, and toggling Pixel Mode on and back off no longer triggers a launcher refresh when leaving the app.
+- Added an **Update Notifications** toggle inside App Updates so you can be notified once when a new release is detected (always respects silent/vibrate and default notification sound).
+
 ## v1.1.1
 - Made the bottom navigation bar long drag slightly more responsive (a little less than half the bar sweeps from one end to the other).
 - Added a **Jump to Section** bar right below Watched WhatsApp Groups in Settings so you can jump straight to any setting.

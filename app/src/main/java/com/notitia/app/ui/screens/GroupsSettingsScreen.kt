@@ -13,8 +13,16 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -122,6 +130,7 @@ import com.notitia.app.ui.components.NotitiaSwitch
 import com.notitia.app.ui.components.NotitiaTextField
 import com.notitia.app.ui.components.PixelIcon
 import com.notitia.app.ui.components.PixelSlider
+import com.notitia.app.ui.components.PixelSwitch
 import com.notitia.app.ui.components.SectionHeader
 import com.notitia.app.ui.theme.NotitiaColors
 import com.notitia.app.ui.theme.ThemeMode
@@ -130,6 +139,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("BatteryLife")
 @Composable
 fun GroupsSettingsScreen(
@@ -170,6 +180,7 @@ fun GroupsSettingsScreen(
     val liveProgressDisplayMode by viewModel.liveProgressDisplayMode.collectAsStateWithLifecycle()
     val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
     val cutInternetAccess by viewModel.cutInternetAccess.collectAsStateWithLifecycle()
+    val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsStateWithLifecycle()
     val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
 
     var deviceSoundOptions by remember {
@@ -204,19 +215,19 @@ fun GroupsSettingsScreen(
     val quickJumpSections = remember {
         listOf(
             "appearance" to "Appearance",
+            "preferences" to "Preferences",
+            "notifications" to "Notifications",
             "permissions" to "Permissions",
             "timetable_tools" to "Timetable",
             "profile_batch" to "Profile & Batch",
             "cut_internet_access" to "Internet",
-            "app_updates" to "Updates",
-            "pixel_art" to "Pixel Art"
+            "app_updates" to "Updates"
         )
     }
 
     val groupItemCount = when {
         groups.isEmpty() -> 1
-        !groupsExpanded && groups.size > 2 -> 3 // 2 full + 1 faded half-peek with "Show more"
-        groupsExpanded && groups.size > 2 -> groups.size + 1 // all + "Show less"
+        groups.size > 2 -> 3 // 2 full + 1 animated overflow (half-peek <-> expanded list)
         else -> groups.size
     }
     // 0: Header, 1: Groups title, 2..: Groups items, then divider + Jump card + divider
@@ -224,12 +235,14 @@ fun GroupsSettingsScreen(
     val sectionIndexByKey = remember(firstSectionIndex) {
         mapOf(
             "appearance" to firstSectionIndex,
-            "permissions" to firstSectionIndex + 2,
-            "timetable_tools" to firstSectionIndex + 4,
-            "profile_batch" to firstSectionIndex + 6,
-            "cut_internet_access" to firstSectionIndex + 8,
-            "app_updates" to firstSectionIndex + 10,
-            "pixel_art" to firstSectionIndex + 12
+            "preferences" to firstSectionIndex + 2,
+            "notifications" to firstSectionIndex + 4,
+            "permissions" to firstSectionIndex + 6,
+            "timetable_tools" to firstSectionIndex + 8,
+            "profile_batch" to firstSectionIndex + 10,
+            "cut_internet_access" to firstSectionIndex + 12,
+            "app_updates" to firstSectionIndex + 14,
+            "pixel_art" to firstSectionIndex + 16
         )
     }
 
@@ -243,11 +256,28 @@ fun GroupsSettingsScreen(
     fun jumpToSection(targetKey: String) {
         val idx = sectionIndexByKey[targetKey] ?: return
         settingsScope.launch {
-            listState.animateScrollToItem(idx)
+            val viewportH = listState.layoutInfo.viewportSize.height
+            val visibleInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }
+            val centerOffset = if (viewportH > 0) {
+                val estItemH = visibleInfo?.size ?: (viewportH * 0.34f).toInt()
+                -((viewportH - estItemH).coerceAtLeast(0) / 2)
+            } else {
+                0
+            }
+            listState.animateScrollToItem(index = idx, scrollOffset = centerOffset)
+            // Fine-tune once the card is laid out so shorter/taller cards land closer to center
+            withFrameNanos { }
+            val settledInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == idx }
+            if (settledInfo != null && viewportH > 0) {
+                val exactOffset = -((viewportH - settledInfo.size).coerceAtLeast(0) / 2)
+                if (kotlin.math.abs(settledInfo.offset + exactOffset) > 48) {
+                    listState.animateScrollToItem(index = idx, scrollOffset = exactOffset)
+                }
+            }
             highlightedSectionKey = targetKey
             highlightAlpha.snapTo(0f)
             highlightAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
-            delay(200L)
+            delay(220L)
             highlightAlpha.animateTo(0f, animationSpec = tween(durationMillis = 650))
             if (highlightedSectionKey == targetKey) {
                 highlightedSectionKey = null
@@ -346,7 +376,7 @@ fun GroupsSettingsScreen(
                     )
                 }
             }
-        } else if (!groupsExpanded && groups.size > 2) {
+        } else if (groups.size > 2) {
             items(groups.take(2), key = { it.groupName }) { group ->
                 WatchedGroupCard(
                     group = group,
@@ -355,78 +385,88 @@ fun GroupsSettingsScreen(
                     onRemove = { viewModel.deleteGroup(group.groupName) }
                 )
             }
-            // Show the top half of the 3rd group fading out, with "Show more" centered on the fade
-            item(key = "groups_peek_third") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .clipToBounds()
-                ) {
-                    WatchedGroupCard(
-                        group = groups[2],
-                        onToggle = {},
-                        onMapSubject = {},
-                        onRemove = {}
-                    )
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to palette.background.copy(alpha = 0.05f),
-                                    0.45f to palette.background.copy(alpha = 0.62f),
-                                    0.85f to palette.background.copy(alpha = 0.94f),
-                                    1.0f to palette.background
-                                )
+            // Smooth slide in/out between faded 3rd-group peek and full expanded list
+            item(key = "groups_overflow") {
+                AnimatedContent(
+                    targetState = groupsExpanded,
+                    transitionSpec = {
+                        (expandVertically(animationSpec = tween(280)) + fadeIn(animationSpec = tween(220)))
+                            .togetherWith(shrinkVertically(animationSpec = tween(240)) + fadeOut(animationSpec = tween(180)))
+                    },
+                    label = "watched_groups_expand"
+                ) { expanded ->
+                    if (!expanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(58.dp)
+                                .clipToBounds()
+                        ) {
+                            WatchedGroupCard(
+                                group = groups[2],
+                                onToggle = {},
+                                onMapSubject = {},
+                                onRemove = {}
                             )
-                            .clickable { groupsExpanded = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MinimalTonalButton(
-                            text = "Show more (${groups.size - 2} more)",
-                            onClick = { groupsExpanded = true },
-                            containerColor = palette.primarySoft,
-                            contentColor = palette.primaryText
-                        )
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0.0f to palette.background.copy(alpha = 0.05f),
+                                            0.45f to palette.background.copy(alpha = 0.62f),
+                                            0.85f to palette.background.copy(alpha = 0.94f),
+                                            1.0f to palette.background
+                                        )
+                                    )
+                                    .clickable { groupsExpanded = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MinimalTonalButton(
+                                    text = "Show more (${groups.size - 2} more)",
+                                    onClick = { groupsExpanded = true },
+                                    containerColor = palette.primarySoft,
+                                    contentColor = palette.primaryText
+                                )
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            groups.drop(2).forEach { group ->
+                                WatchedGroupCard(
+                                    group = group,
+                                    onToggle = { enabled -> viewModel.toggleGroupEnabled(group.groupName, enabled) },
+                                    onMapSubject = { subject -> viewModel.setMappedSubject(group.groupName, subject) },
+                                    onRemove = { viewModel.deleteGroup(group.groupName) }
+                                )
+                            }
+                            MinimalTonalButton(
+                                text = "Show less",
+                                onClick = { groupsExpanded = false },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }
         } else {
             items(groups, key = { it.groupName }) { group ->
-                Box(
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = null,
-                        fadeOutSpec = null,
-                        placementSpec = tween(350)
-                    )
-                ) {
-                    WatchedGroupCard(
-                        group = group,
-                        onToggle = { enabled -> viewModel.toggleGroupEnabled(group.groupName, enabled) },
-                        onMapSubject = { subject -> viewModel.setMappedSubject(group.groupName, subject) },
-                        onRemove = { viewModel.deleteGroup(group.groupName) }
-                    )
-                }
-            }
-            if (groups.size > 2) {
-                item(key = "groups_expand_toggle") {
-                    MinimalTonalButton(
-                        text = "Show less",
-                        onClick = { groupsExpanded = false },
-                        containerColor = palette.primarySoft,
-                        contentColor = palette.primaryText,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                    )
-                }
+                WatchedGroupCard(
+                    group = group,
+                    onToggle = { enabled -> viewModel.toggleGroupEnabled(group.groupName, enabled) },
+                    onMapSubject = { subject -> viewModel.setMappedSubject(group.groupName, subject) },
+                    onRemove = { viewModel.deleteGroup(group.groupName) }
+                )
             }
         }
 
         item { SettingsSectionDivider(palette.divider) }
 
-        // Quick-jump bar to scroll straight to any Settings section
+        // Quick-jump bar (stacked wrapping pills — no horizontal scrolling)
         item(key = "jump_to_section") {
             NotitiaCard(
                 color = palette.surface,
@@ -443,11 +483,10 @@ fun GroupsSettingsScreen(
                         text = "Jump to Section",
                         style = MaterialTheme.typography.labelLarge.copy(color = palette.textSecondary)
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         quickJumpSections.forEach { (key, label) ->
                             MinimalFilterPill(
@@ -463,7 +502,7 @@ fun GroupsSettingsScreen(
 
         item { SettingsSectionDivider(palette.divider) }
 
-        // 2. Appearance + Feed Swipe + Elective + Reminder Lead Hours Card (in the middle)
+        // 2a. Appearance (Themes only)
         item(key = "appearance") {
             NotitiaCard(
                 color = sectionCardColor("appearance"),
@@ -472,49 +511,59 @@ fun GroupsSettingsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Dark Mode Selector
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(text = "Appearance", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "Light Themes",
-                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textSecondary)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ThemeMode.entries.filter { !it.isDark }.forEach { mode ->
-                                MinimalFilterPill(
-                                    label = mode.label,
-                                    selected = themeMode == mode,
-                                    onClick = { viewModel.setThemeMode(mode) }
-                                )
-                            }
-                        }
-                        Text(
-                            text = "Dark Themes",
-                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textSecondary)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ThemeMode.entries.filter { it.isDark }.forEach { mode ->
-                                MinimalFilterPill(
-                                    label = mode.label,
-                                    selected = themeMode == mode,
-                                    onClick = { viewModel.setThemeMode(mode) }
-                                )
-                            }
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = "Appearance", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Light Themes",
+                        style = MaterialTheme.typography.labelMedium.copy(color = palette.textSecondary)
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeMode.entries.filter { !it.isDark }.forEach { mode ->
+                            MinimalFilterPill(
+                                label = mode.label,
+                                selected = themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) }
+                            )
                         }
                     }
+                    Text(
+                        text = "Dark Themes",
+                        style = MaterialTheme.typography.labelMedium.copy(color = palette.textSecondary)
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeMode.entries.filter { it.isDark }.forEach { mode ->
+                            MinimalFilterPill(
+                                label = mode.label,
+                                selected = themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
-                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+        item { SettingsSectionDivider(palette.divider) }
+
+        // 2b. Preferences (Feed Swipe Default, App Lock, Free Elective)
+        item(key = "preferences") {
+            NotitiaCard(
+                color = sectionCardColor("preferences"),
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(text = "Preferences", style = MaterialTheme.typography.titleLarge)
 
                     // Default Feed Swipe Target Selector
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -651,7 +700,23 @@ fun GroupsSettingsScreen(
                         }
                     }
 
-                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+                }
+            }
+        }
+
+        item { SettingsSectionDivider(palette.divider) }
+
+        // 2c. Dedicated Notifications Section
+        item(key = "notifications") {
+            NotitiaCard(
+                color = sectionCardColor("notifications"),
+                borderless = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(text = "Notifications", style = MaterialTheme.typography.titleLarge)
 
                     // Normal Deadline Notification Toggle, Lead Time, Sound & Vibration Selector
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1381,6 +1446,27 @@ fun GroupsSettingsScreen(
                         text = "App Updates · v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.titleMedium
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = "Update Notifications",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = "Notify when a new Notitia release is detected (uses default notification behavior; stays quiet in silent/vibrate).",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        NotitiaSwitch(
+                            checked = updateNotificationsEnabled,
+                            onCheckedChange = { viewModel.setUpdateNotificationsEnabled(it) }
+                        )
+                    }
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
                     Text(
                         text = when {
                             cutInternetAccess -> "Internet access is cut off above. Turn off Cut Internet Access to check for or download updates."
@@ -1535,12 +1621,16 @@ fun GroupsSettingsScreen(
                                 )
                             )
                         }
-                        NotitiaSwitch(
+                        PixelSwitch(
                             checked = pixelArtMode,
                             onCheckedChange = { enabled ->
                                 viewModel.setPixelArtMode(enabled)
-                                AppIconSwitcher.scheduleLauncherIconSync(enabled)
-                            }
+                                AppIconSwitcher.scheduleLauncherIconSync(context, enabled)
+                            },
+                            checkedTrackColor = palette.primary,
+                            uncheckedTrackColor = palette.surfaceMuted,
+                            checkedThumbColor = palette.onPrimary,
+                            uncheckedThumbColor = palette.textSecondary
                         )
                     }
 

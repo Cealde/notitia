@@ -180,6 +180,8 @@ class UserPreferences(context: Context) {
         val PENDING_RELEASE_NOTES_VERSION = stringPreferencesKey("pending_release_notes_version")
         val PENDING_RELEASE_NOTES_TAG = stringPreferencesKey("pending_release_notes_tag")
         val PENDING_RELEASE_NOTES_BODY = stringPreferencesKey("pending_release_notes_body")
+        val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
+        val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
 
         fun metadataKeyForBatch(batchId: String) =
             stringPreferencesKey("timetable_metadata_json_${batchId.uppercase()}")
@@ -559,6 +561,14 @@ class UserPreferences(context: Context) {
         prefs[Keys.PENDING_RELEASE_NOTES_BODY]
     }
 
+    val updateNotificationsEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] ?: true
+    }
+
+    val lastNotifiedUpdateTag: Flow<String?> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_NOTIFIED_UPDATE_TAG]
+    }
+
     suspend fun setLiveProgressDisplayMode(mode: LiveProgressDisplayMode) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.LIVE_PROGRESS_BAR_MODE] = mode.name
@@ -606,6 +616,22 @@ class UserPreferences(context: Context) {
             prefs.remove(Keys.PENDING_RELEASE_NOTES_VERSION)
             prefs.remove(Keys.PENDING_RELEASE_NOTES_TAG)
             prefs.remove(Keys.PENDING_RELEASE_NOTES_BODY)
+        }
+    }
+
+    suspend fun setUpdateNotificationsEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.UPDATE_NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setLastNotifiedUpdateTag(tag: String?) {
+        appContext.dataStore.edit { prefs ->
+            if (tag.isNullOrBlank()) {
+                prefs.remove(Keys.LAST_NOTIFIED_UPDATE_TAG)
+            } else {
+                prefs[Keys.LAST_NOTIFIED_UPDATE_TAG] = tag
+            }
         }
     }
 }

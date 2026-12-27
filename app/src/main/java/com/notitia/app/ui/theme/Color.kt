@@ -47,15 +47,17 @@ data class NotitiaPalette(
     val pixelBorder: Color
 )
 
-// 3 Light Themes (no orange, no purple):
-// 1. Azure Rose (Burgundy #7B0D1E · Cherry Rose #9F2042 · Azure Mist #ECFAFF)
+// 4 Light Themes (no orange, no purple):
+// 1. Rosy White (Burgundy #7B0D1E · Cherry Rose #9F2042 · Azure Mist #ECFAFF)
 // 2. Arctic Mint (Pine Teal #0B5D51 · Jade #147A68 · Glacier Mint #EFFAF7)
-// 3. Ivory Cobalt (Deep Navy #123A6F · Steel Blue #1F5CA8 · Ice Paper #F6F9FD)
+// 3. Lightest Blue (Deep Navy #123A6F · Steel Blue #1F5CA8 · Ice Paper #F6F9FD)
+// 4. Forest Sage (Deep Moss #2D5A27 · Leaf Green #417A39 · Sunlit Sage #F3F7F2)
 //
-// 3 Dark Themes (no orange, no purple):
-// 4. Midnight Rose (Inferno #A30000 · Midnight Crimson #23020E · Black #000507)
-// 5. Jet Black (Pure Black #000000 · Lighter blacks tinted with dark blue #080B10 -> #101622 -> #182030)
-// 6. Abyssal Teal (Deep Marine #030C10 · Dark Teal Slate #0A1B24 · Emerald Cyan #14A089)
+// 4 Dark Themes (no orange, no purple):
+// 5. Midnight Rose (Inferno #A30000 · Midnight Crimson #23020E · Black #000507)
+// 6. Jet Black (Pure Black #000000 · Lighter blacks tinted with dark blue #080B10 -> #101622 -> #182030)
+// 7. Tinted Teal (Deep Marine #030C10 · Dark Teal Slate #0A1B24 · Emerald Cyan #14A089)
+// 8. Charcoal Gold (Deep Espresso #0D0C08 · Charcoal #171510 · Brass Gold #C9A227)
 
 val LightCrimsonMistPalette = NotitiaPalette(
     isDark = false,
@@ -296,6 +298,86 @@ val DarkDeepOceanPalette = NotitiaPalette(
     divider = Color(0xFF183D4C),
     gridBorder = Color(0xFF225568),
     pixelBorder = Color(0xFF14A089)
+)
+
+val LightForestSagePalette = NotitiaPalette(
+    isDark = false,
+    background = Color(0xFFF3F7F2),
+    surface = Color(0xFFFFFFFF),
+    surfaceSubtle = Color(0xFFE4ECE2),
+    surfaceMuted = Color(0xFFCEDDCE),
+
+    primary = Color(0xFF2D5A27),
+    primaryText = Color(0xFF23481E),
+    primarySoft = Color(0xFFD7E8D4),
+    onPrimary = Color(0xFFF7FAF6),
+
+    secondary = Color(0xFF417A39),
+    secondarySoft = Color(0xFFE0EFE0),
+
+    accent = Color(0xFF3E6B48),
+    accentText = Color(0xFF23481E),
+    accentSoft = Color(0xFFDCEBE0),
+
+    danger = Color(0xFFAB2330),
+    dangerSoft = Color(0xFFF9E0E3),
+
+    info = Color(0xFF2F6270),
+    infoSoft = Color(0xFFDCECEF),
+
+    success = Color(0xFF226B3E),
+    successSoft = Color(0xFFD3ECE0),
+
+    cancelledCellBg = Color(0xFFD8DDD7),
+    cancelledCellText = Color(0xFF5D695C),
+
+    holidayOverlay = Color(0xFFAB2330),
+
+    textPrimary = Color(0xFF132012),
+    textSecondary = Color(0xFF4B5D49),
+    divider = Color(0xFFC9DAC6),
+    gridBorder = Color(0xFF417A39),
+    pixelBorder = Color(0xFF2D5A27)
+)
+
+val DarkCharcoalGoldPalette = NotitiaPalette(
+    isDark = true,
+    background = Color(0xFF0D0C08),
+    surface = Color(0xFF171510),
+    surfaceSubtle = Color(0xFF232018),
+    surfaceMuted = Color(0xFF312D21),
+
+    primary = Color(0xFFC9A227),
+    primaryText = Color(0xFFF4DC82),
+    primarySoft = Color(0xFF352C12),
+    onPrimary = Color(0xFF141108),
+
+    secondary = Color(0xFFD9C373),
+    secondarySoft = Color(0xFF2B2514),
+
+    accent = Color(0xFFE0C86E),
+    accentText = Color(0xFFFAF0C3),
+    accentSoft = Color(0xFF2E2815),
+
+    danger = Color(0xFFE35D5D),
+    dangerSoft = Color(0xFF3D1414),
+
+    info = Color(0xFF9EC5D1),
+    infoSoft = Color(0xFF1A292E),
+
+    success = Color(0xFF7FD19D),
+    successSoft = Color(0xFF172E20),
+
+    cancelledCellBg = Color(0xFF242119),
+    cancelledCellText = Color(0xFFB3AA93),
+
+    holidayOverlay = Color(0xFFA32626),
+
+    textPrimary = Color(0xFFF7F3E3),
+    textSecondary = Color(0xFFB8B09A),
+    divider = Color(0xFF2E2A1E),
+    gridBorder = Color(0xFF6B5924),
+    pixelBorder = Color(0xFFC9A227)
 )
 
 val LightNotitiaPalette = LightCrimsonMistPalette

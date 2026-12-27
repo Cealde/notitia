@@ -27,6 +27,7 @@
 -keep public class com.notitia.app.service.WhatsAppListenerService
 -keep public class com.notitia.app.service.LiveClassProgressService
 -keep public class com.notitia.app.domain.reminder.BootCompletedReceiver
+-keep public class com.notitia.app.domain.reminder.ClassRingerReceiver
 -keep public class com.notitia.app.domain.reminder.DeadlineReminderWorker
 -keep public class com.notitia.app.domain.update.AppUpdateWorker
 

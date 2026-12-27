@@ -8,6 +8,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.notitia.app.R
 import com.notitia.app.data.preferences.LiveProgressDisplayMode
+import com.notitia.app.domain.reminder.ClassRingerScheduler
 import com.notitia.app.domain.reminder.DeadlineReminderScheduler
 import com.notitia.app.domain.reminder.LiveProgressNotifier
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +91,7 @@ class LiveClassProgressService : Service() {
                         startForeground(LiveProgressNotifier.LIVE_NOTIFICATION_ID, notif)
                     }
                 }
+                runCatching { ClassRingerScheduler.syncAndScheduleNext(applicationContext) }
                 delay(15_000L)
             }
         }

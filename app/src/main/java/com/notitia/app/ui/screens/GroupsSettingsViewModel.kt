@@ -8,6 +8,7 @@ import com.notitia.app.AppContainer
 import com.notitia.app.data.local.TimetableSlotEntity
 import com.notitia.app.data.local.WatchedGroupDao
 import com.notitia.app.data.local.WatchedGroupEntity
+import com.notitia.app.data.preferences.AutoClassRingerMode
 import com.notitia.app.data.preferences.CseBatch
 import com.notitia.app.data.preferences.DetectedPhoneBrand
 import com.notitia.app.data.preferences.FeedSwipeDefault
@@ -17,6 +18,7 @@ import com.notitia.app.data.preferences.VibrationStyle
 import com.notitia.app.data.timetable.TimetableRepository
 import com.notitia.app.domain.ingestion.IngestOutcome
 import com.notitia.app.domain.ingestion.MessageIngestionCoordinator
+import com.notitia.app.domain.reminder.ClassRingerScheduler
 import com.notitia.app.domain.reminder.DeadlineReminderScheduler
 import com.notitia.app.domain.reminder.LiveProgressNotifier
 import com.notitia.app.domain.reminder.SilentModeSoundPlayer
@@ -144,6 +146,18 @@ class GroupsSettingsViewModel(
     val updateNotificationsEnabled: StateFlow<Boolean> = userPreferences.updateNotificationsEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
+    val autoClassRingerEnabled: StateFlow<Boolean> = userPreferences.autoClassRingerEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val autoClassRingerMode: StateFlow<AutoClassRingerMode> = userPreferences.autoClassRingerMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AutoClassRingerMode.VIBRATE)
+
+    val classEndVibrationEnabled: StateFlow<Boolean> = userPreferences.classEndVibrationEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val classEndVibrationStyle: StateFlow<VibrationStyle> = userPreferences.classEndVibrationStyle
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VibrationStyle.THREE_TAP)
+
     private val _exportedJson = MutableStateFlow<String?>(null)
     val exportedJson: StateFlow<String?> = _exportedJson.asStateFlow()
 
@@ -201,6 +215,42 @@ class GroupsSettingsViewModel(
                 if (enabled) "Update notifications enabled"
                 else "Update notifications turned off"
             )
+        }
+    }
+
+    fun setAutoClassRingerEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setAutoClassRingerEnabled(enabled)
+            ClassRingerScheduler.syncAndScheduleNext(context)
+            showBanner(
+                if (enabled) "Auto silent/vibrate during classes enabled"
+                else "Auto silent/vibrate turned off"
+            )
+        }
+    }
+
+    fun setAutoClassRingerMode(context: Context, mode: AutoClassRingerMode) {
+        viewModelScope.launch {
+            userPreferences.setAutoClassRingerMode(mode)
+            ClassRingerScheduler.syncAndScheduleNext(context)
+            showBanner("During classes: ${mode.label}")
+        }
+    }
+
+    fun setClassEndVibrationEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setClassEndVibrationEnabled(enabled)
+            ClassRingerScheduler.syncAndScheduleNext(context)
+            showBanner(
+                if (enabled) "Class-end vibration enabled"
+                else "Class-end vibration turned off"
+            )
+        }
+    }
+
+    fun setClassEndVibrationStyle(style: VibrationStyle) {
+        viewModelScope.launch {
+            userPreferences.setClassEndVibrationStyle(style)
         }
     }
 

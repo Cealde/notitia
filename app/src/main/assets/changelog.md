@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.6
+- Added **Auto Silent / Vibrate During Classes** in Notifications: automatically switches your phone to Vibrate or Silent during active classes and returns to Sound during breaks, cancelled or free hours, holidays, and after college ends.
+- Added **Vibrate When Class Ends** with customizable vibration style (briefly lifts Silent if another class starts immediately, or switches back to Sound on breaks).
+- Added a new **3 Tap** vibration style (3 quick small taps) across every vibration selector in Settings.
+
 ## v1.1.5
 - Cleaned up the What's New popup so raw bold markers no longer show up in release notes.
 - Theme buttons now have a crisp stepped pixel diagonal split when Pixel Art Mode is turned on.

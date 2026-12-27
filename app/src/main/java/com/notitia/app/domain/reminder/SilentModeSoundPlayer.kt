@@ -259,6 +259,14 @@ object SilentModeSoundPlayer {
                     VibrationEffect.createWaveform(timings, -1)
                 }
             }
+            VibrationStyle.THREE_TAP -> {
+                val timings = longArrayOf(0L, 55L, 75L, 55L, 75L, 55L)
+                if (hasAmplitude) {
+                    VibrationEffect.createWaveform(timings, intArrayOf(0, 220, 0, 235, 0, 255), -1)
+                } else {
+                    VibrationEffect.createWaveform(timings, -1)
+                }
+            }
             VibrationStyle.LONG_DRAG -> {
                 if (hasAmplitude) {
                     VibrationEffect.createWaveform(

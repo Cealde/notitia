@@ -121,6 +121,7 @@ import androidx.compose.runtime.withFrameNanos
 import com.notitia.app.ui.components.InAppNotificationCenter
 import com.notitia.app.data.local.TimetableSlotEntity
 import com.notitia.app.data.local.WatchedGroupEntity
+import com.notitia.app.data.preferences.AutoClassRingerMode
 import com.notitia.app.data.preferences.CseBatch
 import com.notitia.app.data.preferences.FeedSwipeDefault
 import com.notitia.app.data.preferences.LiveProgressDisplayMode
@@ -196,6 +197,10 @@ fun GroupsSettingsScreen(
     val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
     val cutInternetAccess by viewModel.cutInternetAccess.collectAsStateWithLifecycle()
     val updateNotificationsEnabled by viewModel.updateNotificationsEnabled.collectAsStateWithLifecycle()
+    val autoClassRingerEnabled by viewModel.autoClassRingerEnabled.collectAsStateWithLifecycle()
+    val autoClassRingerMode by viewModel.autoClassRingerMode.collectAsStateWithLifecycle()
+    val classEndVibrationEnabled by viewModel.classEndVibrationEnabled.collectAsStateWithLifecycle()
+    val classEndVibrationStyle by viewModel.classEndVibrationStyle.collectAsStateWithLifecycle()
     val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
 
     var deviceSoundOptions by remember {
@@ -1140,6 +1145,98 @@ fun GroupsSettingsScreen(
                                 containerColor = if (promotedAllowed) palette.successSoft else palette.primarySoft,
                                 contentColor = if (promotedAllowed) palette.success else palette.primaryText,
                                 modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Auto Silent / Vibrate during classes (restores Sound on breaks & after college)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Auto Silent / Vibrate During Classes",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Switches your phone during active classes based on your timetable and returns to Sound on breaks, free/cancelled hours, holidays, and after classes end.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            NotitiaSwitch(
+                                checked = autoClassRingerEnabled,
+                                onCheckedChange = { viewModel.setAutoClassRingerEnabled(context, it) },
+                                checkedTrackColor = palette.primary
+                            )
+                        }
+                        if (autoClassRingerEnabled) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AutoClassRingerMode.entries.forEach { mode ->
+                                    MinimalFilterPill(
+                                        label = mode.label,
+                                        selected = autoClassRingerMode == mode,
+                                        onClick = { viewModel.setAutoClassRingerMode(context, mode) }
+                                    )
+                                }
+                            }
+                            if (autoClassRingerMode == AutoClassRingerMode.SILENT && !dndPolicyGranted) {
+                                Text(
+                                    text = "Do Not Disturb access is needed so Notitia can switch into and out of Silent mode.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
+                                )
+                                MinimalTonalButton(
+                                    text = "Allow Do Not Disturb Access",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                                        }
+                                    },
+                                    containerColor = palette.primarySoft,
+                                    contentColor = palette.primaryText,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Vibrate When Class Ends
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Vibrate When Class Ends",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Vibrates once as each class finishes (briefly lifts Silent if another class starts right away, or switches to Sound on breaks).",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            NotitiaSwitch(
+                                checked = classEndVibrationEnabled,
+                                onCheckedChange = { viewModel.setClassEndVibrationEnabled(context, it) },
+                                checkedTrackColor = palette.primary
+                            )
+                        }
+                        if (classEndVibrationEnabled) {
+                            VibrationStyleSelector(
+                                title = "Class End Vibration",
+                                selected = classEndVibrationStyle,
+                                onSelect = { style ->
+                                    viewModel.setClassEndVibrationStyle(style)
+                                    SilentModeSoundPlayer.vibrateWithStyle(context, style, isEmergency = false, forcePreview = true)
+                                }
                             )
                         }
                     }

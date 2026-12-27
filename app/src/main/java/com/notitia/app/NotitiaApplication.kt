@@ -15,6 +15,7 @@ import com.notitia.app.domain.classifier.MessageClassifierEngine
 import com.notitia.app.domain.classifier.RuleBasedMessageClassifier
 import com.notitia.app.domain.ingestion.MessageIngestionCoordinator
 import com.notitia.app.domain.reminder.ClassCancelledNotifier
+import com.notitia.app.domain.reminder.ClassRingerScheduler
 import com.notitia.app.domain.reminder.DeadlineReminderScheduler
 import com.notitia.app.domain.reminder.LiveProgressNotifier
 import com.notitia.app.domain.timetable.HolidayOverrideEngine
@@ -171,6 +172,9 @@ class NotitiaApplication : Application() {
             runCatching {
                 val liveMode = container.userPreferences.liveProgressDisplayMode.first()
                 LiveProgressNotifier.refreshServiceState(this@NotitiaApplication, liveMode)
+            }
+            runCatching {
+                ClassRingerScheduler.syncAndScheduleNext(this@NotitiaApplication)
             }
         }
     }

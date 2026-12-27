@@ -33,6 +33,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     Intent.ACTION_MY_PACKAGE_REPLACED -> {
                         scheduler.rescheduleAllPending()
                         scheduler.ensurePeriodicSweep()
+                        ClassRingerScheduler.syncAndScheduleNext(appContext)
                     }
                 }
             } catch (_: Throwable) {

@@ -23,8 +23,14 @@ enum class VibrationStyle(val label: String, val description: String) {
     NONE("None", "No vibration"),
     SHORT_TAP("Single Tap", "One quick tap"),
     TIP_TAP("Tip-Tap", "2 quick vibrations"),
+    THREE_TAP("3 Tap", "3 quick small taps"),
     LONG_DRAG("Long Drag", "1 long sustained buzz"),
     STRONG_PULSE("Triple Pulse", "Three strong pulses")
+}
+
+enum class AutoClassRingerMode(val label: String) {
+    VIBRATE("Vibrate"),
+    SILENT("Silent")
 }
 
 enum class LiveProgressDisplayMode(val label: String, val description: String) {
@@ -182,6 +188,13 @@ class UserPreferences(context: Context) {
         val PENDING_RELEASE_NOTES_BODY = stringPreferencesKey("pending_release_notes_body")
         val UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("update_notifications_enabled")
         val LAST_NOTIFIED_UPDATE_TAG = stringPreferencesKey("last_notified_update_tag")
+        val AUTO_CLASS_RINGER_ENABLED = booleanPreferencesKey("auto_class_ringer_enabled")
+        val AUTO_CLASS_RINGER_MODE = stringPreferencesKey("auto_class_ringer_mode")
+        val AUTO_RINGER_APPLIED = booleanPreferencesKey("auto_ringer_applied")
+        val CLASS_END_VIBRATION_ENABLED = booleanPreferencesKey("class_end_vibration_enabled")
+        val CLASS_END_VIBRATION_STYLE = stringPreferencesKey("class_end_vibration_style")
+        val LAST_ACTIVE_CLASS_KEY = stringPreferencesKey("last_active_class_key")
+        val LAST_CLASS_END_ALERT_KEY = stringPreferencesKey("last_class_end_alert_key")
 
         fun metadataKeyForBatch(batchId: String) =
             stringPreferencesKey("timetable_metadata_json_${batchId.uppercase()}")
@@ -569,6 +582,38 @@ class UserPreferences(context: Context) {
         prefs[Keys.LAST_NOTIFIED_UPDATE_TAG]
     }
 
+    val autoClassRingerEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.AUTO_CLASS_RINGER_ENABLED] ?: false
+    }
+
+    val autoClassRingerMode: Flow<AutoClassRingerMode> = appContext.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.AUTO_CLASS_RINGER_MODE]
+        runCatching { AutoClassRingerMode.valueOf(raw ?: AutoClassRingerMode.VIBRATE.name) }
+            .getOrDefault(AutoClassRingerMode.VIBRATE)
+    }
+
+    val autoRingerApplied: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.AUTO_RINGER_APPLIED] ?: false
+    }
+
+    val classEndVibrationEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.CLASS_END_VIBRATION_ENABLED] ?: false
+    }
+
+    val classEndVibrationStyle: Flow<VibrationStyle> = appContext.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.CLASS_END_VIBRATION_STYLE]
+        runCatching { VibrationStyle.valueOf(raw ?: VibrationStyle.THREE_TAP.name) }
+            .getOrDefault(VibrationStyle.THREE_TAP)
+    }
+
+    val lastActiveClassKey: Flow<String?> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_ACTIVE_CLASS_KEY]
+    }
+
+    val lastClassEndAlertKey: Flow<String?> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_CLASS_END_ALERT_KEY]
+    }
+
     suspend fun setLiveProgressDisplayMode(mode: LiveProgressDisplayMode) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.LIVE_PROGRESS_BAR_MODE] = mode.name
@@ -631,6 +676,56 @@ class UserPreferences(context: Context) {
                 prefs.remove(Keys.LAST_NOTIFIED_UPDATE_TAG)
             } else {
                 prefs[Keys.LAST_NOTIFIED_UPDATE_TAG] = tag
+            }
+        }
+    }
+
+    suspend fun setAutoClassRingerEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.AUTO_CLASS_RINGER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoClassRingerMode(mode: AutoClassRingerMode) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.AUTO_CLASS_RINGER_MODE] = mode.name
+        }
+    }
+
+    suspend fun setAutoRingerApplied(applied: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.AUTO_RINGER_APPLIED] = applied
+        }
+    }
+
+    suspend fun setClassEndVibrationEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.CLASS_END_VIBRATION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setClassEndVibrationStyle(style: VibrationStyle) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.CLASS_END_VIBRATION_STYLE] = style.name
+        }
+    }
+
+    suspend fun setLastActiveClassKey(key: String?) {
+        appContext.dataStore.edit { prefs ->
+            if (key.isNullOrBlank()) {
+                prefs.remove(Keys.LAST_ACTIVE_CLASS_KEY)
+            } else {
+                prefs[Keys.LAST_ACTIVE_CLASS_KEY] = key
+            }
+        }
+    }
+
+    suspend fun setLastClassEndAlertKey(key: String?) {
+        appContext.dataStore.edit { prefs ->
+            if (key.isNullOrBlank()) {
+                prefs.remove(Keys.LAST_CLASS_END_ALERT_KEY)
+            } else {
+                prefs[Keys.LAST_CLASS_END_ALERT_KEY] = key
             }
         }
     }

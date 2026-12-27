@@ -2,7 +2,9 @@ package com.notitia.app
 
 import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.AppUpdateInstaller
+import com.notitia.app.domain.update.AppUpdateWorker
 import com.notitia.app.domain.update.UpdateCheckResult
+import java.time.LocalDateTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,5 +108,21 @@ class AppUpdateCheckerTest {
         assertTrue(formatted.contains("• Fixed Pixel Mode switching"))
         assertFalse(formatted.contains("Full Changelog"))
         assertFalse(formatted.contains("##"))
+    }
+
+    @Test
+    fun schedulesNextUpdateCheckAt6AmAnd430Pm() {
+        // 04:00 AM -> same day 06:00 AM (2 hours)
+        val d1 = AppUpdateWorker.computeNextCheckDelayMillis(LocalDateTime.of(2026, 12, 27, 4, 0))
+        assertEquals(2L * 60 * 60 * 1000, d1)
+        // 10:00 AM -> same day 16:30 (6.5 hours)
+        val d2 = AppUpdateWorker.computeNextCheckDelayMillis(LocalDateTime.of(2026, 12, 27, 10, 0))
+        assertEquals((6L * 60 + 30L) * 60 * 1000, d2)
+        // 17:00 PM -> next day 06:00 AM (13 hours)
+        val d3 = AppUpdateWorker.computeNextCheckDelayMillis(LocalDateTime.of(2026, 12, 27, 17, 0))
+        assertEquals(13L * 60 * 60 * 1000, d3)
+        // 06:00 AM exact -> same day 16:30 (10.5 hours)
+        val d4 = AppUpdateWorker.computeNextCheckDelayMillis(LocalDateTime.of(2026, 12, 27, 6, 0))
+        assertEquals((10L * 60 + 30L) * 60 * 1000, d4)
     }
 }

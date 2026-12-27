@@ -50,6 +50,7 @@ object AppUpdateNotifier {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("open_tab", "settings")
             putExtra("open_subtab", "updates")
+            putExtra("auto_download_update", true)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -58,18 +59,13 @@ object AppUpdateNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val bodyText = if (info.releaseNotes.isNotBlank()) {
-            info.releaseNotes.lineSequence().firstOrNull { it.isNotBlank() }?.take(120)
-                ?: "Tap to install ${info.tagName} inside Notitia"
-        } else {
-            "Tap to install ${info.tagName} inside Notitia"
-        }
+        val bodyText = "Click to download update"
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Notitia ${info.tagName} available")
+            .setSubText(info.tagName)
             .setContentText(bodyText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)

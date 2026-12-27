@@ -28,7 +28,11 @@ object SilentModeSoundPlayer {
     fun resolveNormalSoundUri(context: Context, selection: String): Uri? {
         return when {
             selection.isBlank() || selection == UserPreferences.SOUND_DUO_BLIP -> {
-                Uri.parse("android.resource://${context.packageName}/raw/duo_blip")
+                // Explicitly reference R.raw.duo_blip so R8 resource shrinking never removes it
+                val entryName = runCatching {
+                    context.resources.getResourceEntryName(R.raw.duo_blip)
+                }.getOrDefault("duo_blip")
+                Uri.parse("android.resource://${context.packageName}/raw/$entryName")
             }
             selection == UserPreferences.SOUND_NONE -> null
             else -> runCatching { Uri.parse(selection) }.getOrNull()

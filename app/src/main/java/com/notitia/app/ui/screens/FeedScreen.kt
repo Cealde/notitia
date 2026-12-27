@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.notitia.app.ui.components.ScrollToTopButton
+import com.notitia.app.ui.components.smoothScrollToTop
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -330,7 +331,7 @@ fun FeedScreen(
             ScrollToTopButton(
                 visible = showScrollToTop && state.messages.isNotEmpty(),
                 onClick = {
-                    feedScrollScope.launch { feedListState.animateScrollToItem(0) }
+                    feedScrollScope.launch { feedListState.smoothScrollToTop() }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

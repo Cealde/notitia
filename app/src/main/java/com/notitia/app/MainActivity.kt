@@ -11,7 +11,10 @@ import android.service.notification.NotificationListenerService
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +68,7 @@ class MainActivity : FragmentActivity() {
     private var lockStatusMessage by mutableStateOf<String?>(null)
     private var requestedTab by mutableStateOf<String?>(null)
     private var requestedTabTrigger by mutableIntStateOf(0)
+    private var requestedAutoDownloadTrigger by mutableIntStateOf(0)
 
     fun setExternalAuthInProgress(active: Boolean) {
         isAuthenticating = active
@@ -83,10 +88,14 @@ class MainActivity : FragmentActivity() {
         val appContainer = (application as NotitiaApplication).container
         val openTab = intent?.getStringExtra("open_tab")
         val openSubTab = intent?.getStringExtra("open_subtab")
+        val autoDownload = intent?.getBooleanExtra("auto_download_update", false) == true
         if (!openTab.isNullOrBlank()) {
             requestedTab = openTab
             requestedTabTrigger++
             NotitiaNotificationRouter.emit(openTab, openSubTab)
+        }
+        if (autoDownload) {
+            requestedAutoDownloadTrigger++
         }
 
         setContent {
@@ -100,43 +109,69 @@ class MainActivity : FragmentActivity() {
                 initialValue = null
             )
 
-            NotitiaTheme(themeMode = themeMode, pixelArtMode = pixelArtMode) {
+            // Smooth full-app fade out -> swap Pixel Art / Standard -> fade in
+            // without recreating the NavHost or losing the current screen/scroll position.
+            var renderedPixelMode by remember { mutableStateOf(pixelArtMode) }
+            val modeFadeAlpha = remember { Animatable(1f) }
+            LaunchedEffect(pixelArtMode) {
+                if (pixelArtMode != renderedPixelMode) {
+                    modeFadeAlpha.animateTo(0f, animationSpec = tween(durationMillis = 160))
+                    renderedPixelMode = pixelArtMode
+                    modeFadeAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220))
+                }
+            }
+
+            NotitiaTheme(themeMode = themeMode, pixelArtMode = renderedPixelMode) {
                 val palette = NotitiaColors.current
-                when (appLockEnabled) {
-                    null -> {
-                        // Brief blank surface matching theme while DataStore reads initial lock preference
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(palette.background)
-                        )
-                    }
-                    true -> {
-                        if (isUnlocked) {
-                            NotitiaAppRoot(
-                                container = appContainer,
-                                initialTab = requestedTab,
-                                tabTrigger = requestedTabTrigger
-                            )
-                        } else {
-                            LaunchedEffect(appLockEnabled, isUnlocked) {
-                                if (!isUnlocked && !hasAutoPromptedForSession && !isAuthenticating) {
-                                    hasAutoPromptedForSession = true
-                                    launchUnlockPrompt()
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.background)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = modeFadeAlpha.value }
+                    ) {
+                        when (appLockEnabled) {
+                            null -> {
+                                // Brief blank surface matching theme while DataStore reads initial lock preference
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(palette.background)
+                                )
+                            }
+                            true -> {
+                                if (isUnlocked) {
+                                    NotitiaAppRoot(
+                                        container = appContainer,
+                                        initialTab = requestedTab,
+                                        tabTrigger = requestedTabTrigger,
+                                        autoDownloadTrigger = requestedAutoDownloadTrigger
+                                    )
+                                } else {
+                                    LaunchedEffect(appLockEnabled, isUnlocked) {
+                                        if (!isUnlocked && !hasAutoPromptedForSession && !isAuthenticating) {
+                                            hasAutoPromptedForSession = true
+                                            launchUnlockPrompt()
+                                        }
+                                    }
+                                    NotitiaAppLockOverlay(
+                                        statusMessage = lockStatusMessage,
+                                        onUnlockClick = { launchUnlockPrompt() }
+                                    )
                                 }
                             }
-                            NotitiaAppLockOverlay(
-                                statusMessage = lockStatusMessage,
-                                onUnlockClick = { launchUnlockPrompt() }
-                            )
+                            false -> {
+                                NotitiaAppRoot(
+                                    container = appContainer,
+                                    initialTab = requestedTab,
+                                    tabTrigger = requestedTabTrigger,
+                                    autoDownloadTrigger = requestedAutoDownloadTrigger
+                                )
+                            }
                         }
-                    }
-                    false -> {
-                        NotitiaAppRoot(
-                            container = appContainer,
-                            initialTab = requestedTab,
-                            tabTrigger = requestedTabTrigger
-                        )
                     }
                 }
             }
@@ -148,10 +183,14 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         val tab = intent.getStringExtra("open_tab")
         val subTab = intent.getStringExtra("open_subtab")
+        val autoDownload = intent.getBooleanExtra("auto_download_update", false) == true
         if (!tab.isNullOrBlank()) {
             requestedTab = tab
             requestedTabTrigger++
             NotitiaNotificationRouter.emit(tab, subTab)
+        }
+        if (autoDownload) {
+            requestedAutoDownloadTrigger++
         }
     }
 

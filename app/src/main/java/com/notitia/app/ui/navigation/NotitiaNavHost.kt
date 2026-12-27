@@ -166,7 +166,8 @@ sealed class NotitiaRoute(
 fun NotitiaAppRoot(
     container: AppContainer,
     initialTab: String? = null,
-    tabTrigger: Int = 0
+    tabTrigger: Int = 0,
+    autoDownloadTrigger: Int = 0
 ) {
     val palette = NotitiaColors.current
     val navController = rememberNavController()
@@ -301,7 +302,7 @@ fun NotitiaAppRoot(
 
     LaunchedEffect(initialTab, tabTrigger, pendingNav) {
         val requested = pendingNav?.tab ?: initialTab
-        val requestedSub = pendingNav?.subTab
+        val requestedSub = pendingNav?.subTab?.lowercase()
         val target = resolveRouteForTab(requested)
         if (target != null) {
             if (target == NotitiaRoute.Settings && requestedSub == "updates") {
@@ -313,6 +314,34 @@ fun NotitiaAppRoot(
                 navigateTo(target)
             }
             NotitiaNotificationRouter.consumeNav()
+        }
+    }
+
+    // Clicking the "new update available" notification immediately starts downloading & installing
+    LaunchedEffect(autoDownloadTrigger) {
+        if (autoDownloadTrigger <= 0) return@LaunchedEffect
+        val blocked = container.userPreferences.cutInternetAccess.first()
+        AppUpdateChecker.internetAccessBlocked = blocked
+        settingsScrollTarget = "app_updates"
+        navigateTo(NotitiaRoute.Settings)
+        if (blocked) {
+            InAppNotificationCenter.show("Turn off Cut Internet Access to download the update")
+            return@LaunchedEffect
+        }
+        when (val res = AppUpdateChecker.checkForUpdate()) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                availableUpdate = null
+                AppUpdateInstaller.startDownloadAndInstall(appContext, res.info)
+            }
+            is UpdateCheckResult.UpToDate -> {
+                InAppNotificationCenter.show("You're already up to date (v${res.currentVersion})")
+            }
+            is UpdateCheckResult.InternetBlocked -> {
+                InAppNotificationCenter.show("Turn off Cut Internet Access to download the update")
+            }
+            else -> {
+                InAppNotificationCenter.show("Couldn't start update download — check App Updates in Settings")
+            }
         }
     }
 
@@ -1218,12 +1247,10 @@ private fun FloatingElasticBottomBar(
                             val ch = event.changes.firstOrNull { it.id == pointerId } ?: break
 
                             if (!ch.pressed) {
-                                var didFinishLongDrag = false
                                 var targetIndex = dragStartIndex
                                 if (claimingHorizontal) {
                                     if (freeDragActive) {
                                         targetIndex = latestFloatIndex.roundToInt().coerceIn(0, routes.lastIndex)
-                                        didFinishLongDrag = abs(targetIndex - dragStartIndex) >= 2
                                     } else {
                                         val dxFromHoriz = ch.position.x - horizAnchorX
                                         if (!liftHandledInGesture && abs(dxFromHoriz) >= flickConfirmPx) {
@@ -1241,11 +1268,7 @@ private fun FloatingElasticBottomBar(
                                 if (targetIndex != dragStartIndex) {
                                     currentOnSelect(routes[targetIndex])
                                 }
-                                // Fall back immediately only after a true multi-menu long drag;
-                                // quick jumps and 1-menu changes stay lifted for another 1 second.
-                                if (isBarLifted && didFinishLongDrag) {
-                                    isBarLifted = false
-                                }
+                                // Keep the lifted bar up on long drags too; swipe down or 1s inactivity drops it.
                                 break
                             }
 

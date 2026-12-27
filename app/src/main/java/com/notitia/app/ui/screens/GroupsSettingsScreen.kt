@@ -25,11 +25,25 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import com.notitia.app.ui.components.LocalPixelArtMode
 import com.notitia.app.ui.components.ScrollToTopButton
+import com.notitia.app.ui.components.pixelNineSliceBackground
+import com.notitia.app.ui.components.smoothScrollToTop
 import com.notitia.app.ui.theme.MonocraftPixelFont
+import com.notitia.app.ui.theme.themeSwatchColors
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.layout.offset
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -227,7 +241,7 @@ fun GroupsSettingsScreen(
 
     val groupItemCount = when {
         groups.isEmpty() -> 1
-        groups.size > 2 -> 3 // 2 full + 1 animated overflow (half-peek <-> expanded list)
+        groups.size > 2 -> 1 // Single stationary clipped container revealing groups smoothly
         else -> groups.size
     }
     // 0: Header, 1: Groups title, 2..: Groups items, then divider + Jump card + divider
@@ -377,62 +391,53 @@ fun GroupsSettingsScreen(
                 }
             }
         } else if (groups.size > 2) {
-            items(groups.take(2), key = { it.groupName }) { group ->
-                WatchedGroupCard(
-                    group = group,
-                    onToggle = { enabled -> viewModel.toggleGroupEnabled(group.groupName, enabled) },
-                    onMapSubject = { subject -> viewModel.setMappedSubject(group.groupName, subject) },
-                    onRemove = { viewModel.deleteGroup(group.groupName) }
+            // Stationary seamless reveal: groups stay anchored while only the Show more line slides out/in
+            item(key = "groups_reveal_container") {
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                var fullListHeightPx by remember(groups.size) { mutableStateOf(0) }
+                var card0HeightPx by remember(groups.getOrNull(0)?.groupName) { mutableStateOf(0) }
+                var card1HeightPx by remember(groups.getOrNull(1)?.groupName) { mutableStateOf(0) }
+                var card2HeightPx by remember(groups.getOrNull(2)?.groupName) { mutableStateOf(0) }
+                var footerHeightPx by remember { mutableStateOf(0) }
+
+                val collapsedHeightPx = if (card0HeightPx > 0 && card1HeightPx > 0 && card2HeightPx > 0) {
+                    card0HeightPx + card1HeightPx + (card2HeightPx * 0.56f).toInt()
+                } else {
+                    with(density) { 216.dp.roundToPx() }
+                }
+                val targetExpandedPx = (fullListHeightPx + footerHeightPx).coerceAtLeast(collapsedHeightPx)
+                val revealFraction by animateFloatAsState(
+                    targetValue = if (groupsExpanded) 1f else 0f,
+                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                    label = "groups_reveal_fraction"
                 )
-            }
-            // Smooth slide in/out between faded 3rd-group peek and full expanded list
-            item(key = "groups_overflow") {
-                AnimatedContent(
-                    targetState = groupsExpanded,
-                    transitionSpec = {
-                        (expandVertically(animationSpec = tween(280)) + fadeIn(animationSpec = tween(220)))
-                            .togetherWith(shrinkVertically(animationSpec = tween(240)) + fadeOut(animationSpec = tween(180)))
-                    },
-                    label = "watched_groups_expand"
-                ) { expanded ->
-                    if (!expanded) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(58.dp)
-                                .clipToBounds()
-                        ) {
-                            WatchedGroupCard(
-                                group = groups[2],
-                                onToggle = {},
-                                onMapSubject = {},
-                                onRemove = {}
-                            )
+                val animatedHeightDp = with(density) {
+                    (collapsedHeightPx + ((targetExpandedPx - collapsedHeightPx) * revealFraction)).toInt().toDp()
+                }
+                val showMoreAlpha = (1f - revealFraction * 1.45f).coerceIn(0f, 1f)
+                val showMoreSlidePx = (revealFraction * with(density) { 46.dp.toPx() }).toInt()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(animatedHeightDp)
+                        .clipToBounds()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { fullListHeightPx = it.height }
+                    ) {
+                        groups.forEachIndexed { idx, group ->
                             Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            0.0f to palette.background.copy(alpha = 0.05f),
-                                            0.45f to palette.background.copy(alpha = 0.62f),
-                                            0.85f to palette.background.copy(alpha = 0.94f),
-                                            1.0f to palette.background
-                                        )
-                                    )
-                                    .clickable { groupsExpanded = true },
-                                contentAlignment = Alignment.Center
+                                modifier = Modifier.onSizeChanged { sz ->
+                                    when (idx) {
+                                        0 -> card0HeightPx = sz.height
+                                        1 -> card1HeightPx = sz.height
+                                        2 -> card2HeightPx = sz.height
+                                    }
+                                }
                             ) {
-                                MinimalTonalButton(
-                                    text = "Show more (${groups.size - 2} more)",
-                                    onClick = { groupsExpanded = true },
-                                    containerColor = palette.primarySoft,
-                                    contentColor = palette.primaryText
-                                )
-                            }
-                        }
-                    } else {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            groups.drop(2).forEach { group ->
                                 WatchedGroupCard(
                                     group = group,
                                     onToggle = { enabled -> viewModel.toggleGroupEnabled(group.groupName, enabled) },
@@ -440,6 +445,12 @@ fun GroupsSettingsScreen(
                                     onRemove = { viewModel.deleteGroup(group.groupName) }
                                 )
                             }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onSizeChanged { footerHeightPx = it.height }
+                        ) {
                             MinimalTonalButton(
                                 text = "Show less",
                                 onClick = { groupsExpanded = false },
@@ -448,6 +459,35 @@ fun GroupsSettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+
+                    // Only the faded "Show more" bar slides down and fades out while groups reveal seamlessly
+                    if (showMoreAlpha > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .offset { IntOffset(0, showMoreSlidePx) }
+                                .graphicsLayer { alpha = showMoreAlpha }
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to palette.background.copy(alpha = 0.0f),
+                                        0.42f to palette.background.copy(alpha = 0.65f),
+                                        0.82f to palette.background.copy(alpha = 0.94f),
+                                        1.0f to palette.background
+                                    )
+                                )
+                                .clickable { groupsExpanded = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MinimalTonalButton(
+                                text = "Show more (${groups.size - 2} more)",
+                                onClick = { groupsExpanded = true },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText
                             )
                         }
                     }
@@ -523,8 +563,8 @@ fun GroupsSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ThemeMode.entries.filter { !it.isDark }.forEach { mode ->
-                            MinimalFilterPill(
-                                label = mode.label,
+                            ThemeSwatchButton(
+                                mode = mode,
                                 selected = themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) }
                             )
@@ -540,8 +580,8 @@ fun GroupsSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ThemeMode.entries.filter { it.isDark }.forEach { mode ->
-                            MinimalFilterPill(
-                                label = mode.label,
+                            ThemeSwatchButton(
+                                mode = mode,
                                 selected = themeMode == mode,
                                 onClick = { viewModel.setThemeMode(mode) }
                             )
@@ -1663,7 +1703,7 @@ fun GroupsSettingsScreen(
     ScrollToTopButton(
         visible = showSettingsScrollTop,
         onClick = {
-            settingsScope.launch { listState.animateScrollToItem(0) }
+            settingsScope.launch { listState.smoothScrollToTop() }
         },
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -2024,6 +2064,64 @@ private fun ModifyTimetableHourDialog(
             )
         }
     )
+}
+
+@Composable
+private fun ThemeSwatchButton(
+    mode: ThemeMode,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = NotitiaColors.current
+    val isPixel = LocalPixelArtMode.current
+    val (colorA, colorB) = themeSwatchColors(mode)
+    val shape = RoundedCornerShape(if (isPixel) 0.dp else 14.dp)
+    val borderColor = if (selected) palette.primaryText else palette.divider.copy(alpha = 0.7f)
+    val borderWidth = if (selected) 2.dp else 1.dp
+
+    val diagModifier = Modifier
+        .drawBehind {
+            val w = size.width
+            val h = size.height
+            val pathA = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(w, 0f)
+                lineTo(0f, h)
+                close()
+            }
+            val pathB = Path().apply {
+                moveTo(w, 0f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(pathA, color = colorA)
+            drawPath(pathB, color = colorB)
+        }
+
+    val labelBg = if (selected) Color.Black.copy(alpha = 0.68f) else Color.Black.copy(alpha = 0.50f)
+
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .then(diagModifier)
+            .border(width = borderWidth, color = borderColor, shape = shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = mode.label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                color = Color.White,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            modifier = Modifier
+                .clip(RoundedCornerShape(if (isPixel) 0.dp else 8.dp))
+                .background(labelBg)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
 }
 
 @Composable

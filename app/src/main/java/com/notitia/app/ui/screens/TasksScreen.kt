@@ -64,6 +64,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.notitia.app.ui.components.ScrollToTopButton
+import com.notitia.app.ui.components.smoothScrollToTop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -371,7 +372,7 @@ fun TasksScreen(
             ScrollToTopButton(
                 visible = showTasksScrollTop && state.items.isNotEmpty(),
                 onClick = {
-                    tasksScrollScope.launch { tasksListState.animateScrollToItem(0) }
+                    tasksScrollScope.launch { tasksListState.smoothScrollToTop() }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

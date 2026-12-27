@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.3
+- Added two bold new themes: **Light Vice** (sunlit Miami daylight vibe) and **Cyberpunk** (Night City neon yellow & cyan).
+- Theme buttons now display their 2 signature colors split diagonally halfway for an instant visual preview.
+- Fixed the **Duo Blip** notification sound that stopped playing after the smaller download update.
+- Switching into and out of **Pixel Art Mode** now smoothly fades the whole app out and back in without losing your place.
+- Long-dragging across a lifted bottom navigation bar no longer drops it automatically (swipe down or pause 1 second to lower it).
+- Made the scroll-to-top glide noticeably smoother across Feed, Tasks, and Settings.
+- Expanding **Watched WhatsApp Groups** now reveals the remaining groups seamlessly in place while only the **Show more** bar slides out.
+- Tapping a new-update notification now shows **"Click to download update"** and starts downloading/installing right away.
+- Update checks now run automatically twice a day at **6:00 AM** and **4:30 PM**.
+
 ## v1.1.2
 - Added two new themes: **Forest Sage** (light) and **Charcoal Gold** (dark).
 - Stacked the **Jump to Section** options cleanly so you don't need to scroll sideways, added a dedicated **Notifications** section, and removed the Pixel Art jump button.

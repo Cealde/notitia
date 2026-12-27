@@ -1,7 +1,10 @@
 package com.notitia.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -73,5 +76,31 @@ fun ScrollToTopButton(
                 }
             }
         }
+    }
+}
+
+suspend fun LazyListState.smoothScrollToTop() {
+    val visible = layoutInfo.visibleItemsInfo
+    if (visible.isEmpty()) {
+        animateScrollToItem(0)
+        return
+    }
+    val avgItemHeight = visible.sumOf { it.size }.toFloat() / visible.size.coerceAtLeast(1)
+    val estimatedOffset = (firstVisibleItemIndex * avgItemHeight + firstVisibleItemScrollOffset).coerceAtLeast(0f)
+    val decelEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+
+    if (estimatedOffset > 120f) {
+        val durationMs = (estimatedOffset / 10f).toInt().coerceIn(360, 620)
+        // Jump quickly if absurdly far down so we stay in one smooth decelerating glide
+        if (firstVisibleItemIndex > 20) {
+            scrollToItem(14)
+            val newEst = (14 * avgItemHeight + firstVisibleItemScrollOffset).coerceAtLeast(0f)
+            animateScrollBy(-newEst, animationSpec = tween(durationMillis = 480, easing = decelEasing))
+        } else {
+            animateScrollBy(-estimatedOffset, animationSpec = tween(durationMillis = durationMs, easing = decelEasing))
+        }
+    }
+    if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) {
+        animateScrollToItem(0)
     }
 }

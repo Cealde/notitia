@@ -47,17 +47,19 @@ data class NotitiaPalette(
     val pixelBorder: Color
 )
 
-// 4 Light Themes (no orange, no purple):
+// 5 Light Themes:
 // 1. Rosy White (Burgundy #7B0D1E · Cherry Rose #9F2042 · Azure Mist #ECFAFF)
 // 2. Arctic Mint (Pine Teal #0B5D51 · Jade #147A68 · Glacier Mint #EFFAF7)
 // 3. Lightest Blue (Deep Navy #123A6F · Steel Blue #1F5CA8 · Ice Paper #F6F9FD)
 // 4. Forest Sage (Deep Moss #2D5A27 · Leaf Green #417A39 · Sunlit Sage #F3F7F2)
+// 5. Light Vice (GTA 6 pastel daylight — Flamingo Pink #E03C8A · Vice Aqua #00A8A8 · Palm Cream #FFF5F8)
 //
-// 4 Dark Themes (no orange, no purple):
-// 5. Midnight Rose (Inferno #A30000 · Midnight Crimson #23020E · Black #000507)
-// 6. Jet Black (Pure Black #000000 · Lighter blacks tinted with dark blue #080B10 -> #101622 -> #182030)
-// 7. Tinted Teal (Deep Marine #030C10 · Dark Teal Slate #0A1B24 · Emerald Cyan #14A089)
-// 8. Charcoal Gold (Deep Espresso #0D0C08 · Charcoal #171510 · Brass Gold #C9A227)
+// 5 Dark Themes:
+// 6. Midnight Rose (Inferno #A30000 · Midnight Crimson #23020E · Black #000507)
+// 7. Jet Black (Pure Black #000000 · Lighter blacks tinted with dark blue #080B10 -> #101622 -> #182030)
+// 8. Tinted Teal (Deep Marine #030C10 · Dark Teal Slate #0A1B24 · Emerald Cyan #14A089)
+// 9. Charcoal Gold (Deep Espresso #0D0C08 · Charcoal #171510 · Brass Gold #C9A227)
+// 10. Cyberpunk (Cyberpunk 2077 Night City — Neon Yellow #FCEE09 · Electric Cyan #00F0FF · Void #0A0B10)
 
 val LightCrimsonMistPalette = NotitiaPalette(
     isDark = false,
@@ -379,6 +381,101 @@ val DarkCharcoalGoldPalette = NotitiaPalette(
     gridBorder = Color(0xFF6B5924),
     pixelBorder = Color(0xFFC9A227)
 )
+
+// GTA 6 sunlit Vice City daylight vibe: warm palm cream + flamingo pink + Miami turquoise
+val LightVicePalette = NotitiaPalette(
+    isDark = false,
+    background = Color(0xFFFFF4F8),
+    surface = Color(0xFFFFFFFF),
+    surfaceSubtle = Color(0xFFFFE4EE),
+    surfaceMuted = Color(0xFFF9D1E0),
+
+    primary = Color(0xFFE03C8A),
+    primaryText = Color(0xFFB31E66),
+    primarySoft = Color(0xFFFFD8EA),
+    onPrimary = Color(0xFFFFFFFF),
+
+    secondary = Color(0xFF00A8A8),
+    secondarySoft = Color(0xFFD6F6F5),
+
+    accent = Color(0xFF00A8A8),
+    accentText = Color(0xFF007575),
+    accentSoft = Color(0xFFD4F5F4),
+
+    danger = Color(0xFFD6284B),
+    dangerSoft = Color(0xFFFFD9E1),
+
+    info = Color(0xFF008FA3),
+    infoSoft = Color(0xFFD6F2F6),
+
+    success = Color(0xFF0C8A78),
+    successSoft = Color(0xFFD1F2EC),
+
+    cancelledCellBg = Color(0xFFDFD6DC),
+    cancelledCellText = Color(0xFF6B5C66),
+
+    holidayOverlay = Color(0xFFD6284B),
+
+    textPrimary = Color(0xFF1D132B),
+    textSecondary = Color(0xFF614968),
+    divider = Color(0xFFF2C8DA),
+    gridBorder = Color(0xFF00A8A8),
+    pixelBorder = Color(0xFFE03C8A)
+)
+
+// Cyberpunk 2077 Night City UI vibe: deep charcoal-void + iconic neon yellow + electric cyan
+val DarkCyberpunkPalette = NotitiaPalette(
+    isDark = true,
+    background = Color(0xFF090A0F),
+    surface = Color(0xFF12141E),
+    surfaceSubtle = Color(0xFF1A1D2B),
+    surfaceMuted = Color(0xFF25293B),
+
+    primary = Color(0xFFFCEE09),
+    primaryText = Color(0xFFFCEE09),
+    primarySoft = Color(0xFF332F06),
+    onPrimary = Color(0xFF0A0B0F),
+
+    secondary = Color(0xFF00F0FF),
+    secondarySoft = Color(0xFF072D33),
+
+    accent = Color(0xFF00F0FF),
+    accentText = Color(0xFF7BF7FF),
+    accentSoft = Color(0xFF08323A),
+
+    danger = Color(0xFFFF2A6D),
+    dangerSoft = Color(0xFF3D0A1C),
+
+    info = Color(0xFF00F0FF),
+    infoSoft = Color(0xFF092C33),
+
+    success = Color(0xFF3EF29C),
+    successSoft = Color(0xFF0C3322),
+
+    cancelledCellBg = Color(0xFF1E2130),
+    cancelledCellText = Color(0xFF9EA6BD),
+
+    holidayOverlay = Color(0xFFFF2A6D),
+
+    textPrimary = Color(0xFFF7F7F2),
+    textSecondary = Color(0xFF9DA7BD),
+    divider = Color(0xFF272C40),
+    gridBorder = Color(0xFF00F0FF),
+    pixelBorder = Color(0xFFFCEE09)
+)
+
+fun themeSwatchColors(mode: ThemeMode): Pair<Color, Color> = when (mode) {
+    ThemeMode.CRIMSON_MIST -> Color(0xFFECFAFF) to Color(0xFF7B0D1E)
+    ThemeMode.ARCTIC_MINT -> Color(0xFFEFFAF7) to Color(0xFF0B5D51)
+    ThemeMode.PAPER_COBALT -> Color(0xFFF4F8FD) to Color(0xFF123A6F)
+    ThemeMode.FOREST_SAGE -> Color(0xFFF3F7F2) to Color(0xFF2D5A27)
+    ThemeMode.LIGHT_VICE -> Color(0xFFFF7DB8) to Color(0xFF00C2B8)
+    ThemeMode.MIDNIGHT_CRIMSON -> Color(0xFF23020E) to Color(0xFFC9182B)
+    ThemeMode.JET_BLACK -> Color(0xFF000000) to Color(0xFF3E4B5C)
+    ThemeMode.DEEP_OCEAN -> Color(0xFF0A1B24) to Color(0xFF14A089)
+    ThemeMode.CHARCOAL_GOLD -> Color(0xFF171510) to Color(0xFFC9A227)
+    ThemeMode.CYBERPUNK -> Color(0xFFFCEE09) to Color(0xFF00F0FF)
+}
 
 val LightNotitiaPalette = LightCrimsonMistPalette
 val DarkNotitiaPalette = DarkMidnightCrimsonPalette

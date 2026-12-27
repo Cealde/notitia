@@ -67,13 +67,38 @@ jobs:
           echo "apk=${OUT}" >> "$GITHUB_OUTPUT"
           ls -lh "$OUT"
 
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        run: |
+          TAG="${{ steps.pkg.outputs.tag }}"
+          python3 - <<'PY' "$TAG"
+          import re, sys, pathlib
+          tag = sys.argv[1].strip()
+          ver = tag.lstrip("vV")
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8") if pathlib.Path("CHANGELOG.md").exists() else ""
+          pattern = re.compile(rf"^##\s+v?{re.escape(ver)}\b[^\n]*\n(.*?)(?=^##\s+|\Z)", re.M | re.S)
+          m = pattern.search(text)
+          if m and m.group(1).strip():
+              pathlib.Path("release_notes.md").write_text(m.group(1).strip() + "\n", encoding="utf-8")
+              print(f"Found CHANGELOG section for {ver}")
+          else:
+              pathlib.Path("release_notes.md").write_text("", encoding="utf-8")
+              print(f"No CHANGELOG section found for {ver}, will use auto-generated notes")
+          PY
+          if [ -s release_notes.md ]; then
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.pkg.outputs.tag }}
           name: Notitia ${{ steps.pkg.outputs.tag }}
           files: ${{ steps.pkg.outputs.apk }}
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.has_notes == 'true' && 'release_notes.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.has_notes != 'true' }}
           draft: false
           prerelease: false
 

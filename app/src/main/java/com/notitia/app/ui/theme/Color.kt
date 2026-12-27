@@ -47,19 +47,21 @@ data class NotitiaPalette(
     val pixelBorder: Color
 )
 
-// 5 Light Themes:
+// 6 Light Themes:
 // 1. Rosy White (Burgundy #7B0D1E · Cherry Rose #9F2042 · Azure Mist #ECFAFF)
 // 2. Arctic Mint (Pine Teal #0B5D51 · Jade #147A68 · Glacier Mint #EFFAF7)
 // 3. Lightest Blue (Deep Navy #123A6F · Steel Blue #1F5CA8 · Ice Paper #F6F9FD)
 // 4. Forest Sage (Deep Moss #2D5A27 · Leaf Green #417A39 · Sunlit Sage #F3F7F2)
 // 5. Light Vice (GTA 6 pastel daylight — Flamingo Pink #E03C8A · Vice Aqua #00A8A8 · Palm Cream #FFF5F8)
+// 6. Matcha Cream (Warm Oat #F7F4EC · Matcha Green #4F7A42 · Espresso #6E4F3A)
 //
-// 5 Dark Themes:
-// 6. Midnight Rose (Inferno #A30000 · Midnight Crimson #23020E · Black #000507)
-// 7. Jet Black (Pure Black #000000 · Lighter blacks tinted with dark blue #080B10 -> #101622 -> #182030)
-// 8. Tinted Teal (Deep Marine #030C10 · Dark Teal Slate #0A1B24 · Emerald Cyan #14A089)
-// 9. Charcoal Gold (Deep Espresso #0D0C08 · Charcoal #171510 · Brass Gold #C9A227)
-// 10. Cyberpunk (Cyberpunk 2077 Night City — Neon Yellow #FCEE09 · Electric Cyan #00F0FF · Void #0A0B10)
+// 6 Dark Themes:
+// 7. Midnight Rose (Inferno #A30000 · Midnight Crimson #23020E · Black #000507)
+// 8. Jet Black (Pure Black #000000 · Lighter blacks tinted with dark blue #080B10 -> #101622 -> #182030)
+// 9. Tinted Teal (Deep Marine #030C10 · Dark Teal Slate #0A1B24 · Emerald Cyan #14A089)
+// 10. Charcoal Gold (Deep Espresso #0D0C08 · Charcoal #171510 · Brass Gold #C9A227)
+// 11. Cyberpunk (Cyberpunk 2077 Night City — Neon Yellow #FCEE09 · Electric Cyan #00F0FF · Void #0A0B10)
+// 12. Synthwave (Twilight Void #0B0A16 · Arcade Magenta #FF3CAC · Laser Blue #4CC9F0)
 
 val LightCrimsonMistPalette = NotitiaPalette(
     isDark = false,
@@ -464,17 +466,101 @@ val DarkCyberpunkPalette = NotitiaPalette(
     pixelBorder = Color(0xFFFCEE09)
 )
 
+// Cozy cafe Matcha Cream light theme: warm oat milk + earthy matcha + roasted espresso
+val LightMatchaCreamPalette = NotitiaPalette(
+    isDark = false,
+    background = Color(0xFFF7F4EC),
+    surface = Color(0xFFFFFFFF),
+    surfaceSubtle = Color(0xFFECE7DA),
+    surfaceMuted = Color(0xFFDDD6C4),
+
+    primary = Color(0xFF4F7A42),
+    primaryText = Color(0xFF36572C),
+    primarySoft = Color(0xFFDFEBD8),
+    onPrimary = Color(0xFFFFFFFF),
+
+    secondary = Color(0xFF6E4F3A),
+    secondarySoft = Color(0xFFEEE4DC),
+
+    accent = Color(0xFF6E4F3A),
+    accentText = Color(0xFF4F3727),
+    accentSoft = Color(0xFFEDE2D9),
+
+    danger = Color(0xFFB5333A),
+    dangerSoft = Color(0xFFF9E2E3),
+
+    info = Color(0xFF476B75),
+    infoSoft = Color(0xFFE0ECEF),
+
+    success = Color(0xFF387246),
+    successSoft = Color(0xFFD9EDE0),
+
+    cancelledCellBg = Color(0xFFDFDAD0),
+    cancelledCellText = Color(0xFF6B6559),
+
+    holidayOverlay = Color(0xFFB5333A),
+
+    textPrimary = Color(0xFF211C15),
+    textSecondary = Color(0xFF635A4D),
+    divider = Color(0xFFD8D0BE),
+    gridBorder = Color(0xFF4F7A42),
+    pixelBorder = Color(0xFF6E4F3A)
+)
+
+// Retro Synthwave dark theme: deep twilight indigo + electric magenta + laser blue
+val DarkSynthwavePalette = NotitiaPalette(
+    isDark = true,
+    background = Color(0xFF0B0A16),
+    surface = Color(0xFF151229),
+    surfaceSubtle = Color(0xFF211C3D),
+    surfaceMuted = Color(0xFF2F2854),
+
+    primary = Color(0xFFFF3CAC),
+    primaryText = Color(0xFFFF82CD),
+    primarySoft = Color(0xFF3D1433),
+    onPrimary = Color(0xFF120612),
+
+    secondary = Color(0xFF4CC9F0),
+    secondarySoft = Color(0xFF102E44),
+
+    accent = Color(0xFF4CC9F0),
+    accentText = Color(0xFF9EE4FA),
+    accentSoft = Color(0xFF12334D),
+
+    danger = Color(0xFFFF4D6D),
+    dangerSoft = Color(0xFF421020),
+
+    info = Color(0xFF4CC9F0),
+    infoSoft = Color(0xFF123047),
+
+    success = Color(0xFF56E39F),
+    successSoft = Color(0xFF103628),
+
+    cancelledCellBg = Color(0xFF201C36),
+    cancelledCellText = Color(0xFFA9A2C7),
+
+    holidayOverlay = Color(0xFFD92B5A),
+
+    textPrimary = Color(0xFFF6F1FF),
+    textSecondary = Color(0xFFB4A9D4),
+    divider = Color(0xFF2D2752),
+    gridBorder = Color(0xFF4CC9F0),
+    pixelBorder = Color(0xFFFF3CAC)
+)
+
 fun themeSwatchColors(mode: ThemeMode): Pair<Color, Color> = when (mode) {
     ThemeMode.CRIMSON_MIST -> Color(0xFFECFAFF) to Color(0xFF7B0D1E)
     ThemeMode.ARCTIC_MINT -> Color(0xFFEFFAF7) to Color(0xFF0B5D51)
     ThemeMode.PAPER_COBALT -> Color(0xFFF4F8FD) to Color(0xFF123A6F)
     ThemeMode.FOREST_SAGE -> Color(0xFFF3F7F2) to Color(0xFF2D5A27)
     ThemeMode.LIGHT_VICE -> Color(0xFFFF7DB8) to Color(0xFF00C2B8)
+    ThemeMode.MATCHA_CREAM -> Color(0xFF4F7A42) to Color(0xFFE8DFC9)
     ThemeMode.MIDNIGHT_CRIMSON -> Color(0xFF23020E) to Color(0xFFC9182B)
     ThemeMode.JET_BLACK -> Color(0xFF000000) to Color(0xFF3E4B5C)
     ThemeMode.DEEP_OCEAN -> Color(0xFF0A1B24) to Color(0xFF14A089)
     ThemeMode.CHARCOAL_GOLD -> Color(0xFF171510) to Color(0xFFC9A227)
     ThemeMode.CYBERPUNK -> Color(0xFFFCEE09) to Color(0xFF00F0FF)
+    ThemeMode.SYNTHWAVE -> Color(0xFFFF3CAC) to Color(0xFF4CC9F0)
 }
 
 val LightNotitiaPalette = LightCrimsonMistPalette

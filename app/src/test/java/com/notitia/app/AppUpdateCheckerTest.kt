@@ -125,4 +125,26 @@ class AppUpdateCheckerTest {
         val d4 = AppUpdateWorker.computeNextCheckDelayMillis(LocalDateTime.of(2026, 12, 27, 6, 0))
         assertEquals((10L * 60 + 30L) * 60 * 1000, d4)
     }
+
+    @Test
+    fun extractsExactVersionSectionFromChangelogMarkdown() {
+        val md = """
+            # Changelog
+
+            ## v1.1.4
+            - Fixed Watched WhatsApp Groups Show more reveal.
+            - Added Matcha Cream and Synthwave themes.
+
+            ## v1.1.3
+            - Added Cyberpunk and Light Vice themes.
+        """.trimIndent()
+
+        val v114 = AppUpdateChecker.extractChangelogForVersion(md, "1.1.4")
+        assertTrue(v114 != null && v114.contains("Matcha Cream"))
+        assertFalse(v114!!.contains("Cyberpunk"))
+
+        val v113 = AppUpdateChecker.extractChangelogForVersion(md, "v1.1.3")
+        assertTrue(v113 != null && v113.contains("Cyberpunk"))
+        assertNull(AppUpdateChecker.extractChangelogForVersion(md, "9.9.9"))
+    }
 }

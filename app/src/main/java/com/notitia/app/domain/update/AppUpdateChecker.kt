@@ -187,6 +187,27 @@ object AppUpdateChecker {
         null
     }
 
+    fun extractChangelogForVersion(markdown: String, versionName: String): String? {
+        val clean = normalizeVersion(versionName)
+        if (clean.isBlank() || markdown.isBlank()) return null
+        val pattern = Regex(
+            pattern = """^##\s+v?${Regex.escape(clean)}\b[^\n]*\n(.*?)(?=^##\s+|\z)""",
+            options = setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+        )
+        val match = pattern.find(markdown) ?: return null
+        return match.groupValues.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    fun loadBundledChangelogForVersion(
+        context: Context,
+        versionName: String = BuildConfig.VERSION_NAME
+    ): String? {
+        val markdown = runCatching {
+            context.assets.open("changelog.md").bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrNull() ?: return null
+        return extractChangelogForVersion(markdown, versionName)
+    }
+
     fun formatReleaseNotesForDisplay(raw: String): String {
         return raw.lines()
             .map { line ->

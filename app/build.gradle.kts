@@ -16,8 +16,8 @@ android {
         applicationId = "com.notitia.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.1.3"
+        versionCode = 12
+        versionName = "1.1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -90,6 +90,16 @@ android {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
     arg("room.generateKotlin", "true")
+}
+
+// Keep app/src/main/assets/changelog.md synced with root CHANGELOG.md so What's New always has real notes
+val syncChangelogAsset by tasks.registering(Copy::class) {
+    from(rootProject.file("CHANGELOG.md"))
+    into(file("src/main/assets"))
+    rename { "changelog.md" }
+}
+tasks.named("preBuild") {
+    dependsOn(syncChangelogAsset)
 }
 
 dependencies {

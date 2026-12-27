@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -405,7 +406,8 @@ fun GroupsSettingsScreen(
                 } else {
                     with(density) { 216.dp.roundToPx() }
                 }
-                val targetExpandedPx = (fullListHeightPx + footerHeightPx).coerceAtLeast(collapsedHeightPx)
+                // fullListHeightPx already includes the "Show less" footer because the Column uses unbounded height
+                val targetExpandedPx = fullListHeightPx.coerceAtLeast(collapsedHeightPx)
                 val revealFraction by animateFloatAsState(
                     targetValue = if (groupsExpanded) 1f else 0f,
                     animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
@@ -426,6 +428,7 @@ fun GroupsSettingsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .wrapContentHeight(align = Alignment.Top, unbounded = true)
                             .onSizeChanged { fullListHeightPx = it.height }
                     ) {
                         groups.forEachIndexed { idx, group ->

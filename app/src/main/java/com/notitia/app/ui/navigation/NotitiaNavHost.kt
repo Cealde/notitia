@@ -266,7 +266,8 @@ fun NotitiaAppRoot(
                 matchesSaved -> savedBody!!
                 !container.userPreferences.cutInternetAccess.first() ->
                     AppUpdateChecker.fetchReleaseNotesForVersion(BuildConfig.VERSION_NAME)
-                else -> null
+                        ?: AppUpdateChecker.loadBundledChangelogForVersion(appContext, BuildConfig.VERSION_NAME)
+                else -> AppUpdateChecker.loadBundledChangelogForVersion(appContext, BuildConfig.VERSION_NAME)
             }
             val displayNotes = rawNotes
                 ?.let { AppUpdateChecker.formatReleaseNotesForDisplay(it) }

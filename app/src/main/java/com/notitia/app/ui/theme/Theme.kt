@@ -51,11 +51,13 @@ enum class ThemeMode(val label: String, val isDark: Boolean) {
     PAPER_COBALT("Lightest Blue", false),
     FOREST_SAGE("Forest Sage", false),
     LIGHT_VICE("Light Vice", false),
+    MATCHA_CREAM("Matcha Cream", false),
     MIDNIGHT_CRIMSON("Midnight Rose", true),
     JET_BLACK("Jet Black", true),
     DEEP_OCEAN("Tinted Teal", true),
     CHARCOAL_GOLD("Charcoal Gold", true),
-    CYBERPUNK("Cyberpunk", true);
+    CYBERPUNK("Cyberpunk", true),
+    SYNTHWAVE("Synthwave", true);
 
     companion object {
         fun fromStorage(raw: String?, systemDark: Boolean = false): ThemeMode = when (raw?.uppercase()) {
@@ -262,11 +264,13 @@ fun NotitiaTheme(
         ThemeMode.PAPER_COBALT -> LightPaperCobaltPalette
         ThemeMode.FOREST_SAGE -> LightForestSagePalette
         ThemeMode.LIGHT_VICE -> LightVicePalette
+        ThemeMode.MATCHA_CREAM -> LightMatchaCreamPalette
         ThemeMode.MIDNIGHT_CRIMSON -> DarkMidnightCrimsonPalette
         ThemeMode.JET_BLACK -> DarkJetBlackPalette
         ThemeMode.DEEP_OCEAN -> DarkDeepOceanPalette
         ThemeMode.CHARCOAL_GOLD -> DarkCharcoalGoldPalette
         ThemeMode.CYBERPUNK -> DarkCyberpunkPalette
+        ThemeMode.SYNTHWAVE -> DarkSynthwavePalette
     }
     val useDark = targetPalette.isDark
     val palette = animatePalette(targetPalette)

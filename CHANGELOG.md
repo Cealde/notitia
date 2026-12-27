@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.4
+- Fixed **Watched WhatsApp Groups** so tapping **Show more** smoothly reveals every group with all Subject and Remove buttons fully visible.
+- Added two more themes with diagonal 2-color swatches: **Matcha Cream** (light) and **Synthwave** (dark).
+- The **What's New** popup now pulls the real release changelog directly (from GitHub Releases or built-in notes) so every update shows its actual changes even offline.
+- Auto-releases on GitHub now automatically populate each release description from `CHANGELOG.md`.
+
 ## v1.1.3
 - Added two bold new themes: **Light Vice** (sunlit Miami daylight vibe) and **Cyberpunk** (Night City neon yellow & cyan).
 - Theme buttons now display their 2 signature colors split diagonally halfway for an instant visual preview.

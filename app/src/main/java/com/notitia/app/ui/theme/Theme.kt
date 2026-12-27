@@ -50,7 +50,7 @@ enum class ThemeMode(val label: String, val isDark: Boolean) {
     ARCTIC_MINT("Arctic Mint", false),
     PAPER_COBALT("Lightest Blue", false),
     FOREST_SAGE("Forest Sage", false),
-    LIGHT_VICE("Light Vice", false),
+    LIGHT_VICE("Pink Vice", false),
     MATCHA_CREAM("Matcha Cream", false),
     MIDNIGHT_CRIMSON("Midnight Rose", true),
     JET_BLACK("Jet Black", true),

@@ -52,7 +52,7 @@ data class NotitiaPalette(
 // 2. Arctic Mint (Pine Teal #0B5D51 · Jade #147A68 · Glacier Mint #EFFAF7)
 // 3. Lightest Blue (Deep Navy #123A6F · Steel Blue #1F5CA8 · Ice Paper #F6F9FD)
 // 4. Forest Sage (Deep Moss #2D5A27 · Leaf Green #417A39 · Sunlit Sage #F3F7F2)
-// 5. Light Vice (GTA 6 pastel daylight — Flamingo Pink #E03C8A · Vice Aqua #00A8A8 · Palm Cream #FFF5F8)
+// 5. Pink Vice (GTA 6 pastel daylight — Flamingo Pink #E03C8A · Vice Aqua #00A8A8 · Palm Cream #FFF5F8)
 // 6. Matcha Cream (Warm Oat #F7F4EC · Matcha Green #4F7A42 · Espresso #6E4F3A)
 //
 // 6 Dark Themes:

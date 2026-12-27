@@ -2086,20 +2086,47 @@ private fun ThemeSwatchButton(
         .drawBehind {
             val w = size.width
             val h = size.height
-            val pathA = Path().apply {
-                moveTo(0f, 0f)
-                lineTo(w, 0f)
-                lineTo(0f, h)
-                close()
+            if (isPixel) {
+                // Draw stepped 2.dp pixel blocks along the diagonal for a crisp retro pixel edge
+                val px = 2.dp.toPx().coerceAtLeast(2f)
+                var y = 0f
+                while (y < h) {
+                    val rowHeight = minOf(px, h - y)
+                    val t = ((y + rowHeight * 0.5f) / h).coerceIn(0f, 1f)
+                    val rawSplitX = w * (1f - t)
+                    val splitX = (kotlin.math.round(rawSplitX / px) * px).coerceIn(0f, w)
+                    if (splitX > 0f) {
+                        drawRect(
+                            color = colorA,
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, y),
+                            size = androidx.compose.ui.geometry.Size(splitX, rowHeight)
+                        )
+                    }
+                    if (splitX < w) {
+                        drawRect(
+                            color = colorB,
+                            topLeft = androidx.compose.ui.geometry.Offset(splitX, y),
+                            size = androidx.compose.ui.geometry.Size(w - splitX, rowHeight)
+                        )
+                    }
+                    y += px
+                }
+            } else {
+                val pathA = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(w, 0f)
+                    lineTo(0f, h)
+                    close()
+                }
+                val pathB = Path().apply {
+                    moveTo(w, 0f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(pathA, color = colorA)
+                drawPath(pathB, color = colorB)
             }
-            val pathB = Path().apply {
-                moveTo(w, 0f)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
-            }
-            drawPath(pathA, color = colorA)
-            drawPath(pathB, color = colorB)
         }
 
     val labelBg = if (selected) Color.Black.copy(alpha = 0.68f) else Color.Black.copy(alpha = 0.50f)

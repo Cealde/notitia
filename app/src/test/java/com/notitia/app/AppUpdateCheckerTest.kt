@@ -98,7 +98,7 @@ class AppUpdateCheckerTest {
     fun formatsGithubReleaseNotesCleanly() {
         val raw = """
             ## What's Changed
-            * Added in-app updater with download progress
+            * Added **in-app updater** with `download progress`
             - Fixed Pixel Mode switching
             **Full Changelog**: https://github.com/Cealde/notitia/compare/v1.0.5...v1.0.6
         """.trimIndent()
@@ -106,6 +106,8 @@ class AppUpdateCheckerTest {
         assertTrue(formatted.contains("What's Changed"))
         assertTrue(formatted.contains("• Added in-app updater with download progress"))
         assertTrue(formatted.contains("• Fixed Pixel Mode switching"))
+        assertFalse(formatted.contains("**"))
+        assertFalse(formatted.contains("`"))
         assertFalse(formatted.contains("Full Changelog"))
         assertFalse(formatted.contains("##"))
     }

@@ -212,7 +212,7 @@ object AppUpdateChecker {
         return raw.lines()
             .map { line ->
                 val trimmed = line.trim()
-                when {
+                val withoutHeading = when {
                     trimmed.startsWith("### ") -> trimmed.removePrefix("### ").trim()
                     trimmed.startsWith("## ") -> trimmed.removePrefix("## ").trim()
                     trimmed.startsWith("# ") -> trimmed.removePrefix("# ").trim()
@@ -220,8 +220,12 @@ object AppUpdateChecker {
                     trimmed.startsWith("- ") -> "• " + trimmed.removePrefix("- ").trim()
                     else -> trimmed
                 }
+                withoutHeading
+                    .replace("**", "")
+                    .replace("__", "")
+                    .replace("`", "")
             }
-            .filterNot { it.startsWith("**Full Changelog**") }
+            .filterNot { it.startsWith("Full Changelog") }
             .joinToString("\n")
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()

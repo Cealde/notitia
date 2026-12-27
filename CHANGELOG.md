@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.5
+- Cleaned up the What's New popup so raw bold markers no longer show up in release notes.
+- Theme buttons now have a crisp stepped pixel diagonal split when Pixel Art Mode is turned on.
+- Renamed the Light Vice theme to Pink Vice.
+
 ## v1.1.4
 - Fixed **Watched WhatsApp Groups** so tapping **Show more** smoothly reveals every group with all Subject and Remove buttons fully visible.
 - Added two more themes with diagonal 2-color swatches: **Matcha Cream** (light) and **Synthwave** (dark).

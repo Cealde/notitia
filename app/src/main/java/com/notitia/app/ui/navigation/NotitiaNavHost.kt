@@ -1198,8 +1198,8 @@ private fun FloatingElasticBottomBar(
                         .coerceAtLeast(size.width.toFloat() * 0.6f)
                     val tabWidthPx = (usableWidthPx / routes.size.coerceAtLeast(1))
                         .coerceAtLeast(1f)
-                    // Dragging half the nav bar width sweeps smoothly all the way from one end to the other
-                    val halfBarPx = (usableWidthPx * 0.5f).coerceAtLeast(tabWidthPx)
+                    // Dragging a little less than half the nav bar width sweeps smoothly from one end to the other
+                    val halfBarPx = (usableWidthPx * 0.40f).coerceAtLeast(tabWidthPx)
                     val pixelsPerTab = (halfBarPx / routes.lastIndex.coerceAtLeast(1))
                         .coerceAtLeast(1f)
 

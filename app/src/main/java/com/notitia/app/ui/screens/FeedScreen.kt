@@ -45,10 +45,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.notitia.app.ui.components.ScrollToTopButton
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -318,6 +322,20 @@ fun FeedScreen(
                     }
                 }
             }
+
+            val showScrollToTop by remember {
+                derivedStateOf { feedListState.firstVisibleItemIndex >= 4 }
+            }
+            val feedScrollScope = rememberCoroutineScope()
+            ScrollToTopButton(
+                visible = showScrollToTop && state.messages.isNotEmpty(),
+                onClick = {
+                    feedScrollScope.launch { feedListState.animateScrollToItem(0) }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            )
         }
 
         // Sub-page rows at the bottom above the navigation bar, auto-scrolling when selected.

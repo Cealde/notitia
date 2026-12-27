@@ -60,6 +60,10 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.notitia.app.ui.components.ScrollToTopButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -136,6 +140,7 @@ fun TasksScreen(
     val tabs = state.visibleTabs
     val pendingSubTab by NotitiaNotificationRouter.pendingTasksSubTab.collectAsStateWithLifecycle()
     val tabListState = rememberLazyListState()
+    val tasksListState = rememberLazyListState()
     var rootHeightPx by remember { mutableIntStateOf(0) }
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
 
@@ -276,6 +281,7 @@ fun TasksScreen(
                     )
                 } else {
                     LazyColumn(
+                        state = tasksListState,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -357,6 +363,20 @@ fun TasksScreen(
                     }
                 }
             }
+
+            val showTasksScrollTop by remember {
+                derivedStateOf { tasksListState.firstVisibleItemIndex >= 4 }
+            }
+            val tasksScrollScope = rememberCoroutineScope()
+            ScrollToTopButton(
+                visible = showTasksScrollTop && state.items.isNotEmpty(),
+                onClick = {
+                    tasksScrollScope.launch { tasksListState.animateScrollToItem(0) }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            )
         }
 
         // Bottom control bar above the floating bottom nav:

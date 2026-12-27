@@ -176,6 +176,10 @@ class UserPreferences(context: Context) {
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis")
         val DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag")
         val CUT_INTERNET_ACCESS = booleanPreferencesKey("cut_internet_access")
+        val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
+        val PENDING_RELEASE_NOTES_VERSION = stringPreferencesKey("pending_release_notes_version")
+        val PENDING_RELEASE_NOTES_TAG = stringPreferencesKey("pending_release_notes_tag")
+        val PENDING_RELEASE_NOTES_BODY = stringPreferencesKey("pending_release_notes_body")
 
         fun metadataKeyForBatch(batchId: String) =
             stringPreferencesKey("timetable_metadata_json_${batchId.uppercase()}")
@@ -539,6 +543,22 @@ class UserPreferences(context: Context) {
         prefs[Keys.CUT_INTERNET_ACCESS] ?: false
     }
 
+    val lastSeenVersionCode: Flow<Int> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0
+    }
+
+    val pendingReleaseNotesVersion: Flow<String?> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.PENDING_RELEASE_NOTES_VERSION]
+    }
+
+    val pendingReleaseNotesTag: Flow<String?> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.PENDING_RELEASE_NOTES_TAG]
+    }
+
+    val pendingReleaseNotesBody: Flow<String?> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.PENDING_RELEASE_NOTES_BODY]
+    }
+
     suspend fun setLiveProgressDisplayMode(mode: LiveProgressDisplayMode) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.LIVE_PROGRESS_BAR_MODE] = mode.name
@@ -564,6 +584,28 @@ class UserPreferences(context: Context) {
     suspend fun setCutInternetAccess(enabled: Boolean) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.CUT_INTERNET_ACCESS] = enabled
+        }
+    }
+
+    suspend fun setLastSeenVersionCode(versionCode: Int) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.LAST_SEEN_VERSION_CODE] = versionCode
+        }
+    }
+
+    suspend fun setPendingReleaseNotes(versionName: String, tagName: String, body: String) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.PENDING_RELEASE_NOTES_VERSION] = versionName
+            prefs[Keys.PENDING_RELEASE_NOTES_TAG] = tagName
+            prefs[Keys.PENDING_RELEASE_NOTES_BODY] = body
+        }
+    }
+
+    suspend fun clearPendingReleaseNotes() {
+        appContext.dataStore.edit { prefs ->
+            prefs.remove(Keys.PENDING_RELEASE_NOTES_VERSION)
+            prefs.remove(Keys.PENDING_RELEASE_NOTES_TAG)
+            prefs.remove(Keys.PENDING_RELEASE_NOTES_BODY)
         }
     }
 }

@@ -43,6 +43,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.notitia.app.domain.appearance.AppIconSwitcher
 import com.notitia.app.domain.reminder.NotitiaNotificationRouter
+import com.notitia.app.domain.update.AppUpdateInstaller
 import com.notitia.app.domain.security.AppLockHelper
 import com.notitia.app.service.ListenerHealthTracker
 import com.notitia.app.service.WhatsAppListenerService
@@ -181,6 +182,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         ensureListenerBoundAndSynced()
+        AppUpdateInstaller.resumePendingInstallIfAllowed(this)
     }
 
     override fun onStop() {

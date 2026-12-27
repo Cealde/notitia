@@ -1,6 +1,7 @@
 package com.notitia.app
 
 import com.notitia.app.domain.update.AppUpdateChecker
+import com.notitia.app.domain.update.AppUpdateInstaller
 import com.notitia.app.domain.update.UpdateCheckResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -80,5 +81,30 @@ class AppUpdateCheckerTest {
         } finally {
             AppUpdateChecker.internetAccessBlocked = previous
         }
+    }
+
+    @Test
+    fun allowsOnlyTrustedHttpsGithubDownloadHosts() {
+        assertTrue(AppUpdateInstaller.isAllowedDownloadUrl("https://github.com/Cealde/notitia/releases/download/v1.0.6/Notitia-v1.0.6.apk"))
+        assertTrue(AppUpdateInstaller.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/123/abc"))
+        assertTrue(AppUpdateInstaller.isAllowedDownloadUrl("https://release-assets.githubusercontent.com/abc/def"))
+        assertFalse(AppUpdateInstaller.isAllowedDownloadUrl("http://github.com/Cealde/notitia/releases/download/v1.0.6/Notitia.apk"))
+        assertFalse(AppUpdateInstaller.isAllowedDownloadUrl("https://evil.example.com/fake.apk"))
+    }
+
+    @Test
+    fun formatsGithubReleaseNotesCleanly() {
+        val raw = """
+            ## What's Changed
+            * Added in-app updater with download progress
+            - Fixed Pixel Mode switching
+            **Full Changelog**: https://github.com/Cealde/notitia/compare/v1.0.5...v1.0.6
+        """.trimIndent()
+        val formatted = AppUpdateChecker.formatReleaseNotesForDisplay(raw)
+        assertTrue(formatted.contains("What's Changed"))
+        assertTrue(formatted.contains("• Added in-app updater with download progress"))
+        assertTrue(formatted.contains("• Fixed Pixel Mode switching"))
+        assertFalse(formatted.contains("Full Changelog"))
+        assertFalse(formatted.contains("##"))
     }
 }

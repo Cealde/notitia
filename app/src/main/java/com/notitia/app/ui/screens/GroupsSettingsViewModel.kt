@@ -23,6 +23,7 @@ import com.notitia.app.domain.reminder.SilentModeSoundPlayer
 import com.notitia.app.domain.timetable.ElectiveCatalog
 import com.notitia.app.domain.timetable.RollNumberMatcher
 import com.notitia.app.domain.update.AppUpdateChecker
+import com.notitia.app.domain.update.AppUpdateInstaller
 import com.notitia.app.domain.update.AppUpdateWorker
 import com.notitia.app.service.ListenerHealthTracker
 import com.notitia.app.ui.components.InAppNotificationCenter
@@ -175,6 +176,9 @@ class GroupsSettingsViewModel(
 
     fun setCutInternetAccess(context: Context, enabled: Boolean) {
         AppUpdateChecker.internetAccessBlocked = enabled
+        if (enabled) {
+            AppUpdateInstaller.cancelDownload()
+        }
         viewModelScope.launch {
             userPreferences.setCutInternetAccess(enabled)
             if (enabled) {

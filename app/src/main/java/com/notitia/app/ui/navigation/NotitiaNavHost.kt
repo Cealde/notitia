@@ -99,10 +99,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import com.notitia.app.domain.reminder.NotitiaNotificationRouter
 import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.AppUpdateInfo
+import com.notitia.app.domain.update.AppUpdateInstaller
 import com.notitia.app.domain.update.UpdateCheckResult
+import com.notitia.app.domain.update.UpdateInstallState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +122,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.notitia.app.AppContainer
+import com.notitia.app.BuildConfig
 import com.notitia.app.R
 import com.notitia.app.data.preferences.CseBatch
 import com.notitia.app.domain.timetable.RollNumberMatcher
@@ -197,6 +201,8 @@ fun NotitiaAppRoot(
     val coroutineScope = rememberCoroutineScope()
     val appContext = LocalContext.current
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var whatsNewTitle by remember { mutableStateOf<String?>(null) }
+    var whatsNewBody by remember { mutableStateOf<String?>(null) }
     var showLivePermDialog by remember { mutableStateOf(false) }
     var hasPromptedLivePermOnLaunch by remember { mutableStateOf(false) }
     var settingsScrollTarget by remember { mutableStateOf<String?>(null) }
@@ -231,6 +237,40 @@ fun NotitiaAppRoot(
         }
     }
 
+    // Show "What's New" popup once after an app update (uses GitHub release description when available)
+    LaunchedEffect(hasChosenBatch) {
+        if (hasChosenBatch != true) return@LaunchedEffect
+        val lastSeen = container.userPreferences.lastSeenVersionCode.first()
+        val currentCode = BuildConfig.VERSION_CODE
+        if (lastSeen == 0) {
+            container.userPreferences.setLastSeenVersionCode(currentCode)
+            return@LaunchedEffect
+        }
+        if (currentCode > lastSeen) {
+            val savedVer = container.userPreferences.pendingReleaseNotesVersion.first()
+            val savedTag = container.userPreferences.pendingReleaseNotesTag.first()
+            val savedBody = container.userPreferences.pendingReleaseNotesBody.first()
+            val currentVer = AppUpdateChecker.normalizeVersion(BuildConfig.VERSION_NAME)
+            val matchesSaved = !savedBody.isNullOrBlank() &&
+                (AppUpdateChecker.normalizeVersion(savedVer.orEmpty()) == currentVer ||
+                    AppUpdateChecker.normalizeVersion(savedTag.orEmpty()) == currentVer)
+
+            val rawNotes = when {
+                matchesSaved -> savedBody!!
+                !container.userPreferences.cutInternetAccess.first() ->
+                    AppUpdateChecker.fetchReleaseNotesForVersion(BuildConfig.VERSION_NAME)
+                else -> null
+            }
+            val displayNotes = rawNotes
+                ?.let { AppUpdateChecker.formatReleaseNotesForDisplay(it) }
+                ?.takeIf { it.isNotBlank() }
+                ?: "Notitia has been updated to v${BuildConfig.VERSION_NAME} with general improvements, smoother animations, and reliability fixes."
+
+            whatsNewTitle = "What's New in v${BuildConfig.VERSION_NAME}"
+            whatsNewBody = displayNotes
+        }
+    }
+
     // Auto-ask for Live Notifications permission on launch when a live mode is enabled but permission isn't granted
     LaunchedEffect(hasChosenBatch) {
         if (hasChosenBatch != true || hasPromptedLivePermOnLaunch) return@LaunchedEffect
@@ -255,8 +295,14 @@ fun NotitiaAppRoot(
 
     LaunchedEffect(initialTab, tabTrigger, pendingNav) {
         val requested = pendingNav?.tab ?: initialTab
+        val requestedSub = pendingNav?.subTab
         val target = resolveRouteForTab(requested)
         if (target != null) {
+            if (target == NotitiaRoute.Settings && requestedSub == "updates") {
+                settingsScrollTarget = "app_updates"
+            } else if (target == NotitiaRoute.Settings && requestedSub == "cut_internet") {
+                settingsScrollTarget = "cut_internet_access"
+            }
             if (navController.currentBackStackEntry?.destination?.route != target.route) {
                 navigateTo(target)
             }
@@ -452,50 +498,231 @@ fun NotitiaAppRoot(
         }
 
         availableUpdate?.let { updateInfo ->
+            val installState by AppUpdateInstaller.state.collectAsStateWithLifecycle()
+            val isDownloading = installState is UpdateInstallState.Downloading
+            val isNeedsPerm = installState is UpdateInstallState.NeedsInstallPermission
+            val isReady = installState is UpdateInstallState.ReadyToInstall
+            val isFailed = installState is UpdateInstallState.Failed
+
             AlertDialog(
-                onDismissRequest = { availableUpdate = null },
+                onDismissRequest = {
+                    if (!isDownloading) {
+                        availableUpdate = null
+                    }
+                },
                 containerColor = palette.surface,
                 title = {
                     Text(
-                        text = "Update available (${updateInfo.tagName})",
+                        text = when (installState) {
+                            is UpdateInstallState.Downloading -> "Downloading ${updateInfo.tagName}…"
+                            is UpdateInstallState.NeedsInstallPermission -> "Allow Install Permission"
+                            is UpdateInstallState.ReadyToInstall -> "Ready to Install (${updateInfo.tagName})"
+                            else -> "Update available (${updateInfo.tagName})"
+                        },
                         style = MaterialTheme.typography.titleLarge,
                         color = palette.primaryText
                     )
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "A newer version of Notitia is ready on GitHub (${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}).",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textPrimary
-                        )
-                        if (updateInfo.releaseNotes.isNotBlank()) {
-                            Text(
-                                text = updateInfo.releaseNotes.take(400),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
-                            )
+                        when (val st = installState) {
+                            is UpdateInstallState.Downloading -> {
+                                val pct = st.progressPercent
+                                if (pct != null) {
+                                    LinearProgressIndicator(
+                                        progress = { pct / 100f },
+                                        color = palette.primary,
+                                        trackColor = palette.primarySoft,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    val sizeInfo = if (st.totalBytes > 0L) {
+                                        "${AppUpdateInstaller.formatBytesMb(st.bytesRead)} / ${AppUpdateInstaller.formatBytesMb(st.totalBytes)}"
+                                    } else {
+                                        AppUpdateInstaller.formatBytesMb(st.bytesRead)
+                                    }
+                                    Text(
+                                        text = "$pct% · $sizeInfo",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        color = palette.primary,
+                                        trackColor = palette.primarySoft,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = AppUpdateInstaller.formatBytesMb(st.bytesRead),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                            is UpdateInstallState.NeedsInstallPermission -> {
+                                Text(
+                                    text = "Notitia finished downloading ${updateInfo.tagName}. Turn on \"Install unknown apps\" for Notitia — the installer will open automatically right after.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            }
+                            is UpdateInstallState.ReadyToInstall -> {
+                                Text(
+                                    text = "${updateInfo.tagName} is downloaded and verified. Tap Install Update to finish.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            }
+                            is UpdateInstallState.Failed -> {
+                                Text(
+                                    text = st.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            }
+                            UpdateInstallState.Idle -> {
+                                Text(
+                                    text = "A newer version of Notitia is ready on GitHub (${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                                if (updateInfo.releaseNotes.isNotBlank()) {
+                                    Text(
+                                        text = updateInfo.releaseNotes.take(400),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
                         }
                     }
                 },
                 dismissButton = {
-                    MinimalTextButton(
-                        text = "Later",
-                        onClick = {
-                            val tag = updateInfo.tagName
-                            availableUpdate = null
-                            coroutineScope.launch {
-                                container.userPreferences.setDismissedUpdateTag(tag)
-                            }
+                    when {
+                        isDownloading -> {
+                            MinimalTextButton(
+                                text = "Cancel",
+                                onClick = {
+                                    AppUpdateInstaller.cancelDownload()
+                                    availableUpdate = null
+                                }
+                            )
                         }
+                        isFailed -> {
+                            MinimalTextButton(
+                                text = "Browser",
+                                onClick = {
+                                    AppUpdateInstaller.resetState()
+                                    availableUpdate = null
+                                    AppUpdateChecker.openUpdateUrl(appContext, updateInfo)
+                                }
+                            )
+                        }
+                        else -> {
+                            MinimalTextButton(
+                                text = "Later",
+                                onClick = {
+                                    val tag = updateInfo.tagName
+                                    AppUpdateInstaller.resetState()
+                                    availableUpdate = null
+                                    coroutineScope.launch {
+                                        container.userPreferences.setDismissedUpdateTag(tag)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    when {
+                        isDownloading -> {
+                            MinimalButton(
+                                text = "Downloading…",
+                                enabled = false,
+                                onClick = {}
+                            )
+                        }
+                        isNeedsPerm -> {
+                            MinimalButton(
+                                text = "Allow Install",
+                                onClick = {
+                                    AppUpdateInstaller.openInstallPermissionSettings(appContext)
+                                }
+                            )
+                        }
+                        isReady -> {
+                            MinimalButton(
+                                text = "Install Update",
+                                onClick = {
+                                    AppUpdateInstaller.installExistingApk(appContext)
+                                }
+                            )
+                        }
+                        isFailed -> {
+                            MinimalButton(
+                                text = "Retry",
+                                onClick = {
+                                    AppUpdateInstaller.startDownloadAndInstall(appContext, updateInfo)
+                                }
+                            )
+                        }
+                        else -> {
+                            MinimalButton(
+                                text = if (updateInfo.apkDownloadUrl != null) "Install Update" else "Open Release",
+                                onClick = {
+                                    if (updateInfo.apkDownloadUrl != null) {
+                                        AppUpdateInstaller.startDownloadAndInstall(appContext, updateInfo)
+                                    } else {
+                                        availableUpdate = null
+                                        AppUpdateChecker.openUpdateUrl(appContext, updateInfo)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        if (whatsNewTitle != null && whatsNewBody != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    whatsNewTitle = null
+                    whatsNewBody = null
+                    coroutineScope.launch {
+                        container.userPreferences.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
+                        container.userPreferences.clearPendingReleaseNotes()
+                    }
+                },
+                containerColor = palette.surface,
+                title = {
+                    Text(
+                        text = whatsNewTitle!!,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.primaryText
                     )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = whatsNewBody!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary
+                        )
+                    }
                 },
                 confirmButton = {
                     MinimalButton(
-                        text = if (updateInfo.apkDownloadUrl != null) "Download APK" else "Open Release",
+                        text = "Got it",
                         onClick = {
-                            availableUpdate = null
-                            AppUpdateChecker.openUpdateUrl(appContext, updateInfo)
+                            whatsNewTitle = null
+                            whatsNewBody = null
+                            coroutineScope.launch {
+                                container.userPreferences.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
+                                container.userPreferences.clearPendingReleaseNotes()
+                            }
                         }
                     )
                 }

@@ -154,6 +154,58 @@ object AppUpdateChecker {
         return clean.split('.').map { seg -> seg.toIntOrNull() ?: 0 }
     }
 
+    suspend fun fetchReleaseNotesForVersion(
+        versionName: String = BuildConfig.VERSION_NAME
+    ): String? = withContext(Dispatchers.IO) {
+        if (internetAccessBlocked) return@withContext null
+        val clean = normalizeVersion(versionName)
+        if (clean.isBlank()) return@withContext null
+        val candidates = listOf("v$clean", clean)
+        for (tag in candidates) {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = URL("https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/tags/$tag")
+                conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "Notitia-Android/$clean")
+                }
+                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val root = json.parseToJsonElement(body).jsonObject
+                    val notes = root["body"]?.jsonPrimitive?.content?.trim().orEmpty()
+                    if (notes.isNotBlank()) return@withContext notes
+                }
+            } catch (_: Exception) {
+                // Fall back silently
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        null
+    }
+
+    fun formatReleaseNotesForDisplay(raw: String): String {
+        return raw.lines()
+            .map { line ->
+                val trimmed = line.trim()
+                when {
+                    trimmed.startsWith("### ") -> trimmed.removePrefix("### ").trim()
+                    trimmed.startsWith("## ") -> trimmed.removePrefix("## ").trim()
+                    trimmed.startsWith("# ") -> trimmed.removePrefix("# ").trim()
+                    trimmed.startsWith("* ") -> "• " + trimmed.removePrefix("* ").trim()
+                    trimmed.startsWith("- ") -> "• " + trimmed.removePrefix("- ").trim()
+                    else -> trimmed
+                }
+            }
+            .filterNot { it.startsWith("**Full Changelog**") }
+            .joinToString("\n")
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
+    }
+
     fun openUpdateUrl(context: Context, info: AppUpdateInfo): Boolean {
         if (internetAccessBlocked) return false
         val target = info.apkDownloadUrl ?: info.htmlUrl

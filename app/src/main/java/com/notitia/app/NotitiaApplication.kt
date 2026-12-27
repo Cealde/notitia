@@ -22,6 +22,7 @@ import com.notitia.app.domain.timetable.TimetableCancellationEngine
 import com.notitia.app.domain.timetable.TimetableReplacementEngine
 import com.notitia.app.domain.appearance.AppIconSwitcher
 import com.notitia.app.domain.update.AppUpdateChecker
+import com.notitia.app.domain.update.AppUpdateInstaller
 import com.notitia.app.domain.update.AppUpdateNotifier
 import com.notitia.app.domain.update.AppUpdateWorker
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -139,6 +140,7 @@ class NotitiaApplication : Application() {
             runCatching { container.reminderScheduler.rescheduleAllPending() }
             runCatching { container.reminderScheduler.ensurePeriodicSweep() }
             runCatching {
+                AppUpdateInstaller.cleanupCachedApks(this@NotitiaApplication)
                 val cutInternet = container.userPreferences.cutInternetAccess.first()
                 AppUpdateChecker.internetAccessBlocked = cutInternet
                 AppUpdateNotifier.ensureChannel(this@NotitiaApplication)

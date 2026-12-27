@@ -35,3 +35,9 @@
 -keepclassmembers class android.app.Notification$Builder {
     public android.app.Notification$Builder setRequestPromotedOngoing(boolean);
 }
+-keepclassmembers class android.app.NotificationManager {
+    public boolean canPostPromotedNotifications();
+}
+-keep public class com.notitia.app.NotitiaApplication
+-keep public class com.notitia.app.MainActivity
+-keepattributes SourceFile,LineNumberTable

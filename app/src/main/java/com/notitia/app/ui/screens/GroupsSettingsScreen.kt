@@ -42,6 +42,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -80,7 +81,9 @@ import com.notitia.app.domain.appearance.AppIconSwitcher
 import com.notitia.app.domain.security.AppLockHelper
 import com.notitia.app.domain.update.AppUpdateChecker
 import com.notitia.app.domain.update.AppUpdateInfo
+import com.notitia.app.domain.update.AppUpdateInstaller
 import com.notitia.app.domain.update.UpdateCheckResult
+import com.notitia.app.domain.update.UpdateInstallState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.withFrameNanos
 import com.notitia.app.ui.components.InAppNotificationCenter
@@ -207,10 +210,11 @@ fun GroupsSettingsScreen(
     }
 
     LaunchedEffect(scrollToSection) {
-        if (scrollToSection == "cut_internet_access") {
+        val targetKey = scrollToSection
+        if (targetKey == "cut_internet_access" || targetKey == "app_updates") {
             withFrameNanos { }
             val foundIdx = listState.layoutInfo.visibleItemsInfo
-                .firstOrNull { it.key == "cut_internet_access" }?.index
+                .firstOrNull { it.key == targetKey }?.index
             if (foundIdx != null) {
                 listState.animateScrollToItem(foundIdx)
             } else {
@@ -219,7 +223,7 @@ fun GroupsSettingsScreen(
                     listState.scrollToItem(lastIdx)
                     withFrameNanos { }
                     val resolved = listState.layoutInfo.visibleItemsInfo
-                        .firstOrNull { it.key == "cut_internet_access" }?.index
+                        .firstOrNull { it.key == targetKey }?.index
                     if (resolved != null) {
                         listState.animateScrollToItem(resolved)
                     }
@@ -1215,12 +1219,18 @@ fun GroupsSettingsScreen(
 
         item { SettingsSectionDivider(palette.divider) }
 
-        // App Updates (checks GitHub Releases for Cealde/notitia)
-        item {
+        // App Updates (checks GitHub Releases for Cealde/notitia and installs in-app)
+        item(key = "app_updates") {
             val updateScope = rememberCoroutineScope()
+            val installState by AppUpdateInstaller.state.collectAsStateWithLifecycle()
             var isCheckingUpdate by remember { mutableStateOf(false) }
             var updateStatus by remember { mutableStateOf("Checks GitHub (${AppUpdateChecker.REPO_OWNER}/${AppUpdateChecker.REPO_NAME}) automatically.") }
             var foundUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+            val isDownloading = installState is UpdateInstallState.Downloading
+            val isNeedsPerm = installState is UpdateInstallState.NeedsInstallPermission
+            val isReadyToInstall = installState is UpdateInstallState.ReadyToInstall
+            val isFailedInstall = installState is UpdateInstallState.Failed
 
             NotitiaCard(
                 color = palette.surface,
@@ -1238,14 +1248,45 @@ fun GroupsSettingsScreen(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = if (cutInternetAccess) {
-                            "Internet access is cut off above. Turn off Cut Internet Access to check for or download updates."
-                        } else {
-                            updateStatus
+                        text = when {
+                            cutInternetAccess -> "Internet access is cut off above. Turn off Cut Internet Access to check for or download updates."
+                            installState is UpdateInstallState.Downloading -> {
+                                val dl = installState as UpdateInstallState.Downloading
+                                val sizeText = if (dl.totalBytes > 0L) {
+                                    "${AppUpdateInstaller.formatBytesMb(dl.bytesRead)} / ${AppUpdateInstaller.formatBytesMb(dl.totalBytes)}"
+                                } else {
+                                    AppUpdateInstaller.formatBytesMb(dl.bytesRead)
+                                }
+                                "Downloading ${dl.tagName}… ${dl.progressPercent?.let { "$it% · " }.orEmpty()}$sizeText"
+                            }
+                            installState is UpdateInstallState.NeedsInstallPermission ->
+                                "Allow \"Install unknown apps\" for Notitia to finish installing ${(installState as UpdateInstallState.NeedsInstallPermission).tagName}."
+                            installState is UpdateInstallState.ReadyToInstall ->
+                                "${(installState as UpdateInstallState.ReadyToInstall).tagName} downloaded and verified. Tap Install Update to finish."
+                            installState is UpdateInstallState.Failed ->
+                                (installState as UpdateInstallState.Failed).message
+                            else -> updateStatus
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary
                     )
+                    if (installState is UpdateInstallState.Downloading) {
+                        val pct = (installState as UpdateInstallState.Downloading).progressPercent
+                        if (pct != null) {
+                            LinearProgressIndicator(
+                                progress = { pct / 100f },
+                                color = palette.primary,
+                                trackColor = palette.primarySoft,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = palette.primary,
+                                trackColor = palette.primarySoft,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1253,50 +1294,73 @@ fun GroupsSettingsScreen(
                         MinimalButton(
                             text = when {
                                 cutInternetAccess -> "Internet Off"
+                                isDownloading -> "Cancel"
+                                isNeedsPerm -> "Allow Install"
+                                isReadyToInstall -> "Install Update"
                                 isCheckingUpdate -> "Checking…"
-                                foundUpdate != null -> "Download ${foundUpdate!!.tagName}"
+                                foundUpdate != null && foundUpdate!!.apkDownloadUrl != null -> "Install ${foundUpdate!!.tagName}"
+                                foundUpdate != null -> "Open ${foundUpdate!!.tagName}"
                                 else -> "Check for Updates"
                             },
                             enabled = !cutInternetAccess && !isCheckingUpdate,
                             onClick = {
-                                val existing = foundUpdate
-                                if (existing != null) {
-                                    AppUpdateChecker.openUpdateUrl(context, existing)
-                                } else {
-                                    isCheckingUpdate = true
-                                    updateStatus = "Checking GitHub for updates…"
-                                    updateScope.launch {
-                                        when (val res = AppUpdateChecker.checkForUpdate()) {
-                                            is UpdateCheckResult.UpdateAvailable -> {
-                                                foundUpdate = res.info
-                                                updateStatus = "Update ${res.info.tagName} is available!"
-                                            }
-                                            is UpdateCheckResult.UpToDate -> {
-                                                foundUpdate = null
-                                                updateStatus = "You're up to date (v${res.currentVersion})."
-                                            }
-                                            is UpdateCheckResult.NoReleasesYet -> {
-                                                foundUpdate = null
-                                                updateStatus = "No releases published on GitHub yet."
-                                            }
-                                            is UpdateCheckResult.InternetBlocked -> {
-                                                foundUpdate = null
-                                                updateStatus = "Internet access is cut off. Turn off Cut Internet Access to check for updates."
-                                            }
-                                            is UpdateCheckResult.Error -> {
-                                                foundUpdate = null
-                                                updateStatus = res.message
-                                            }
+                                when {
+                                    isDownloading -> AppUpdateInstaller.cancelDownload()
+                                    isNeedsPerm -> AppUpdateInstaller.openInstallPermissionSettings(context)
+                                    isReadyToInstall -> AppUpdateInstaller.installExistingApk(context)
+                                    foundUpdate != null -> {
+                                        val existing = foundUpdate!!
+                                        if (existing.apkDownloadUrl != null) {
+                                            AppUpdateInstaller.startDownloadAndInstall(context, existing)
+                                        } else {
+                                            AppUpdateChecker.openUpdateUrl(context, existing)
                                         }
-                                        isCheckingUpdate = false
+                                    }
+                                    else -> {
+                                        AppUpdateInstaller.resetState()
+                                        isCheckingUpdate = true
+                                        updateStatus = "Checking GitHub for updates…"
+                                        updateScope.launch {
+                                            when (val res = AppUpdateChecker.checkForUpdate()) {
+                                                is UpdateCheckResult.UpdateAvailable -> {
+                                                    foundUpdate = res.info
+                                                    updateStatus = "Update ${res.info.tagName} is available!"
+                                                }
+                                                is UpdateCheckResult.UpToDate -> {
+                                                    foundUpdate = null
+                                                    updateStatus = "You're up to date (v${res.currentVersion})."
+                                                }
+                                                is UpdateCheckResult.NoReleasesYet -> {
+                                                    foundUpdate = null
+                                                    updateStatus = "No releases published on GitHub yet."
+                                                }
+                                                is UpdateCheckResult.InternetBlocked -> {
+                                                    foundUpdate = null
+                                                    updateStatus = "Internet access is cut off. Turn off Cut Internet Access to check for updates."
+                                                }
+                                                is UpdateCheckResult.Error -> {
+                                                    foundUpdate = null
+                                                    updateStatus = res.message
+                                                }
+                                            }
+                                            isCheckingUpdate = false
+                                        }
                                     }
                                 }
                             }
                         )
                         MinimalTonalButton(
-                            text = "Releases",
+                            text = if (isFailedInstall && foundUpdate != null) "Browser" else "Releases",
                             enabled = !cutInternetAccess,
-                            onClick = { AppUpdateChecker.openReleasesPage(context) }
+                            onClick = {
+                                val existing = foundUpdate
+                                if (isFailedInstall && existing != null) {
+                                    AppUpdateInstaller.resetState()
+                                    AppUpdateChecker.openUpdateUrl(context, existing)
+                                } else {
+                                    AppUpdateChecker.openReleasesPage(context)
+                                }
+                            }
                         )
                     }
                 }

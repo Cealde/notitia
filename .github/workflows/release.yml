@@ -1,0 +1,82 @@
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.7)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Decode release keystore
+        env:
+          NOTITIA_KEYSTORE_BASE64: ${{ secrets.NOTITIA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$NOTITIA_KEYSTORE_BASE64" ]; then
+            echo "::error::Missing NOTITIA_KEYSTORE_BASE64 secret. Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "$NOTITIA_KEYSTORE_BASE64" | base64 --decode > "${{ github.workspace }}/notitia-release.jks"
+
+      - name: Build signed release APK
+        env:
+          NOTITIA_KEYSTORE_PATH: ${{ github.workspace }}/notitia-release.jks
+          NOTITIA_KEYSTORE_PASSWORD: ${{ secrets.NOTITIA_KEYSTORE_PASSWORD }}
+          NOTITIA_KEY_ALIAS: ${{ secrets.NOTITIA_KEY_ALIAS }}
+          NOTITIA_KEY_PASSWORD: ${{ secrets.NOTITIA_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare release APK asset
+        id: pkg
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          SRC="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$SRC" ]; then
+            echo "::error::Signed APK not found at $SRC. Check signing secrets."
+            exit 1
+          fi
+          OUT="Notitia-${TAG}.apk"
+          cp "$SRC" "$OUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk=${OUT}" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT"
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: Notitia ${{ steps.pkg.outputs.tag }}
+          files: ${{ steps.pkg.outputs.apk }}
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "${{ github.workspace }}/notitia-release.jks"

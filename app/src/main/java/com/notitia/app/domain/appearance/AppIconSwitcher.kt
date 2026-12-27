@@ -13,6 +13,42 @@ object AppIconSwitcher {
     private const val DEFAULT_ALIAS = "com.notitia.app.MainActivityDefault"
     private const val PIXEL_ALIAS = "com.notitia.app.MainActivityPixel"
 
+    @Volatile
+    private var pendingPixelArtMode: Boolean? = null
+
+    fun needsSync(context: Context, pixelArtMode: Boolean): Boolean {
+        val pm = context.packageManager
+        val defaultComp = ComponentName(context.packageName, DEFAULT_ALIAS)
+        val pixelComp = ComponentName(context.packageName, PIXEL_ALIAS)
+        val desiredDefault = if (pixelArtMode) {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+        val desiredPixel = if (pixelArtMode) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        return pm.getComponentEnabledSetting(defaultComp) != desiredDefault ||
+            pm.getComponentEnabledSetting(pixelComp) != desiredPixel
+    }
+
+    /**
+     * Defers changing the active launcher activity-alias until the app moves to the background.
+     * Calling setComponentEnabledSetting while the active alias is in the foreground causes
+     * Android / OEM launchers (e.g., Samsung One UI) to kill the app immediately.
+     */
+    fun scheduleLauncherIconSync(pixelArtMode: Boolean) {
+        pendingPixelArtMode = pixelArtMode
+    }
+
+    fun applyPendingLauncherIconSync(context: Context) {
+        val target = pendingPixelArtMode ?: return
+        pendingPixelArtMode = null
+        runCatching { syncLauncherIcon(context.applicationContext, target) }
+    }
+
     fun syncLauncherIcon(context: Context, pixelArtMode: Boolean) {
         val pm = context.packageManager
         val defaultComp = ComponentName(context.packageName, DEFAULT_ALIAS)

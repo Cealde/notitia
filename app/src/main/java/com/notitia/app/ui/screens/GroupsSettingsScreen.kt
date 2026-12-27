@@ -820,7 +820,7 @@ fun GroupsSettingsScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Sends a notification for viewing before class to check for any items such as lab manuals, records, copies or laptops to bring on that day",
+                                text = "Sends a silent notification for viewing before class to check for any items such as lab manuals, records, copies or laptops to bring on that day",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -1338,7 +1338,7 @@ fun GroupsSettingsScreen(
                             checked = pixelArtMode,
                             onCheckedChange = { enabled ->
                                 viewModel.setPixelArtMode(enabled)
-                                AppIconSwitcher.syncLauncherIcon(context, enabled)
+                                AppIconSwitcher.scheduleLauncherIconSync(enabled)
                             }
                         )
                     }

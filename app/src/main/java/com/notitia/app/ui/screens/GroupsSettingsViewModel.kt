@@ -160,7 +160,10 @@ class GroupsSettingsViewModel(
     fun setPixelArtMode(enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.setPixelArtMode(enabled)
-            showBanner(if (enabled) "Pixel Art appearance enabled" else "Standard appearance restored")
+            showBanner(
+                if (enabled) "Pixel Art enabled (icon updates when you leave the app)"
+                else "Standard appearance restored (icon updates when you leave the app)"
+            )
         }
     }
 

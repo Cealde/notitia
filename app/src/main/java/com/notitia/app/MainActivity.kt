@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.notitia.app.domain.appearance.AppIconSwitcher
 import com.notitia.app.domain.reminder.NotitiaNotificationRouter
 import com.notitia.app.domain.security.AppLockHelper
 import com.notitia.app.service.ListenerHealthTracker
@@ -187,6 +188,7 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations && !isAuthenticating) {
             isUnlocked = false
             hasAutoPromptedForSession = false
+            AppIconSwitcher.applyPendingLauncherIconSync(applicationContext)
         }
     }
 

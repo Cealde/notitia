@@ -162,7 +162,9 @@ class NotitiaApplication : Application() {
             }
             runCatching {
                 val pixelMode = container.userPreferences.pixelArtMode.first()
-                AppIconSwitcher.syncLauncherIcon(this@NotitiaApplication, pixelMode)
+                if (AppIconSwitcher.needsSync(this@NotitiaApplication, pixelMode)) {
+                    AppIconSwitcher.scheduleLauncherIconSync(pixelMode)
+                }
             }
             runCatching {
                 val liveMode = container.userPreferences.liveProgressDisplayMode.first()

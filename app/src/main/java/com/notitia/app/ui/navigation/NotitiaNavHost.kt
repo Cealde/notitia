@@ -26,6 +26,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableFloatStateOf
@@ -884,60 +885,37 @@ private fun FloatingElasticBottomBar(
     val barInnerPadPx = with(density) { 24.dp.toPx() }
     val swipeUpLiftThresholdPx = with(density) { 20.dp.toPx() }
     val postLiftHorizGuardPx = with(density) { 28.dp.toPx() }
-    val maxVelocityForStretchPx = with(density) { 1450.dp.toPx() }
 
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val currentOnSelect by rememberUpdatedState(onSelect)
-    val scope = rememberCoroutineScope()
 
     var isFreeDragging by remember { mutableStateOf(false) }
     var dragPreviewIndex by remember { mutableIntStateOf(selectedIndex) }
-    var suppressNextNavStretch by remember { mutableStateOf(false) }
+    val targetPos = remember { mutableFloatStateOf(selectedIndex.toFloat()) }
 
-    val pillPosAnim = remember { Animatable(selectedIndex.toFloat()) }
-    val pillStretchAnim = remember { Animatable(0f) }
+    // Coupled lead + trail springs create a silky, jank-free elastic tail in either direction
+    // with zero VelocityTracker noise and zero animationSpec flip-flops.
+    val leadPos by animateFloatAsState(
+        targetValue = targetPos.floatValue,
+        animationSpec = spring(
+            dampingRatio = 0.88f,
+            stiffness = 1350f
+        ),
+        label = "nav_pill_lead"
+    )
+    val trailPos by animateFloatAsState(
+        targetValue = targetPos.floatValue,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = 240f
+        ),
+        label = "nav_pill_trail"
+    )
 
-    // Smoothly glide pill when selectedIndex changes via tap, quick flick, or external navigation
+    // Keep pill synced on taps, quick flicks, or external tab navigation
     LaunchedEffect(selectedIndex) {
         if (!isFreeDragging) {
-            val from = pillPosAnim.value
-            val to = selectedIndex.toFloat()
-            val dir = if (to >= from) 1f else -1f
-            val dist = abs(to - from)
-            val skipPulse = suppressNextNavStretch
-            suppressNextNavStretch = false
-            if (dist > 0.001f) {
-                if (skipPulse) {
-                    launch {
-                        pillStretchAnim.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                        )
-                    }
-                } else {
-                    // Subtle stretch pulse only on taps / quick flicks
-                    val stretchPeak = (0.18f * dist.coerceAtMost(2f)).coerceAtMost(0.32f) * dir
-                    launch {
-                        pillStretchAnim.animateTo(
-                            targetValue = stretchPeak,
-                            animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing)
-                        )
-                        pillStretchAnim.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f)
-                        )
-                    }
-                }
-                pillPosAnim.animateTo(
-                    targetValue = to,
-                    animationSpec = spring(
-                        dampingRatio = 0.84f,
-                        stiffness = 460f
-                    )
-                )
-            } else {
-                pillStretchAnim.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 420f))
-            }
+            targetPos.floatValue = selectedIndex.toFloat()
             dragPreviewIndex = selectedIndex
         }
     }
@@ -985,7 +963,6 @@ private fun FloatingElasticBottomBar(
                     var horizStartTime = downTime
                     val dragStartIndex = currentSelectedIndex
                     var latestFloatIndex = dragStartIndex.toFloat()
-                    var smoothedVelX = 0f
                     var claimingHorizontal = false
                     var freeDragActive = false
                     var liftHandledInGesture = false
@@ -994,14 +971,13 @@ private fun FloatingElasticBottomBar(
                         .coerceAtLeast(size.width.toFloat() * 0.6f)
                     val tabWidthPx = (usableWidthPx / routes.size.coerceAtLeast(1))
                         .coerceAtLeast(1f)
-                    // Slightly brisker than 1:1 so full bar sweeps from edge to edge feel effortless & linear
-                    val pixelsPerTab = tabWidthPx * 0.88f
+                    // Dragging half the nav bar width sweeps smoothly all the way from one end to the other
+                    val halfBarPx = (usableWidthPx * 0.5f).coerceAtLeast(tabWidthPx)
+                    val pixelsPerTab = (halfBarPx / routes.lastIndex.coerceAtLeast(1))
+                        .coerceAtLeast(1f)
 
                     isPointerInteracting = true
                     activityNonce++
-
-                    val velocityTracker = VelocityTracker()
-                    velocityTracker.addPosition(down.uptimeMillis, down.position)
 
                     try {
                         while (true) {
@@ -1026,23 +1002,9 @@ private fun FloatingElasticBottomBar(
                                     ch.consume()
                                 }
 
-                                // Release free-drag BEFORE invoking navigation so LaunchedEffect handles smooth snap
-                                if (freeDragActive) {
-                                    isFreeDragging = false
-                                    suppressNextNavStretch = targetIndex != dragStartIndex
-                                    scope.launch {
-                                        pillStretchAnim.animateTo(
-                                            targetValue = 0f,
-                                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                                        )
-                                    }
-                                    scope.launch {
-                                        pillPosAnim.animateTo(
-                                            targetValue = targetIndex.toFloat(),
-                                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f)
-                                        )
-                                    }
-                                }
+                                targetPos.floatValue = targetIndex.toFloat()
+                                dragPreviewIndex = targetIndex
+                                isFreeDragging = false
                                 if (targetIndex != dragStartIndex) {
                                     currentOnSelect(routes[targetIndex])
                                 }
@@ -1054,7 +1016,6 @@ private fun FloatingElasticBottomBar(
                                 break
                             }
 
-                            velocityTracker.addPosition(ch.uptimeMillis, ch.position)
                             val frameDy = ch.position.y - prevLocalY
                             prevLocalY = ch.position.y
                             if (!liftHandledInGesture && !claimingHorizontal) {
@@ -1100,46 +1061,27 @@ private fun FloatingElasticBottomBar(
                                 val horizElapsed = now - horizStartTime
                                 val dxHoriz = ch.position.x - horizAnchorX
 
-                                // Single smooth continuous mapping: ZERO anchor resets, ZERO step jumps, ZERO speed gates!
+                                // Single smooth continuous linear mapping: 50% bar drag = full end-to-end sweep
                                 val rawDeltaTabs = -dxHoriz / pixelsPerTab
                                 latestFloatIndex = (dragStartIndex + rawDeltaTabs)
                                     .coerceIn(0f, routes.lastIndex.toFloat())
 
-                                // Smooth low-pass filtered velocity prevents elastic width jitter
-                                val rawVx = velocityTracker.calculateVelocity().x
-                                    .coerceIn(-maxVelocityForStretchPx, maxVelocityForStretchPx)
-                                smoothedVelX = smoothedVelX * 0.78f + rawVx * 0.22f
-                                val signedStretch = (-smoothedVelX / maxVelocityForStretchPx)
-                                    .coerceIn(-1f, 1f) * 0.26f
-
-                                // Enter smooth free-drag smoothly for controlled/longer drags (quick flicks stay 1-step)
-                                if (!freeDragActive && (horizElapsed >= 130L || abs(dxHoriz) >= tabWidthPx * 0.65f)) {
+                                // Enter smooth free-drag cleanly (quick short flicks stay 1-step)
+                                if (!freeDragActive && (horizElapsed >= 140L || abs(dxHoriz) >= tabWidthPx * 0.85f)) {
                                     freeDragActive = true
                                     isFreeDragging = true
                                 }
 
                                 if (freeDragActive) {
                                     dragPreviewIndex = latestFloatIndex.roundToInt().coerceIn(0, routes.lastIndex)
-                                    scope.launch {
-                                        pillPosAnim.snapTo(latestFloatIndex)
-                                        pillStretchAnim.snapTo(signedStretch)
-                                    }
+                                    targetPos.floatValue = latestFloatIndex
                                 }
                             }
                         }
                     } finally {
                         if (isFreeDragging) {
                             isFreeDragging = false
-                            scope.launch {
-                                pillStretchAnim.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-                                )
-                                pillPosAnim.animateTo(
-                                    targetValue = currentSelectedIndex.toFloat(),
-                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f)
-                                )
-                            }
+                            targetPos.floatValue = currentSelectedIndex.toFloat()
                         }
                         isPointerInteracting = false
                         activityNonce++
@@ -1180,14 +1122,15 @@ private fun FloatingElasticBottomBar(
                     val tabWidth = (maxWidth / routes.size).coerceAtLeast(0.dp)
                     val baseWidthDp = (tabWidth - 6.dp).coerceAtLeast(0.dp)
 
-                    val posFloat = pillPosAnim.value.coerceIn(0f, routes.lastIndex.toFloat())
-                    val stretchSigned = pillStretchAnim.value.coerceIn(-0.34f, 0.34f)
-                    val extraWidthDp = tabWidth * abs(stretchSigned)
-                    val leftShiftDp = if (stretchSigned < 0f) -extraWidthDp else 0.dp
+                    // Clamp elastic tail length so it feels sleek and stretchy, never overly wide
+                    val maxTailTabs = 0.85f
+                    val clampedTrail = trailPos.coerceIn(leadPos - maxTailTabs, leadPos + maxTailTabs)
+                    val minPos = minOf(leadPos, clampedTrail).coerceIn(0f, routes.lastIndex.toFloat())
+                    val maxPos = maxOf(leadPos, clampedTrail).coerceIn(0f, routes.lastIndex.toFloat())
 
-                    val pillLeft = (tabWidth * posFloat + 3.dp + leftShiftDp)
+                    val pillLeft = (tabWidth * minPos + 3.dp)
                         .coerceIn(0.dp, (maxWidth - baseWidthDp).coerceAtLeast(0.dp))
-                    val pillRight = (tabWidth * (posFloat + 1f) - 3.dp + if (stretchSigned > 0f) extraWidthDp else 0.dp)
+                    val pillRight = (tabWidth * (maxPos + 1f) - 3.dp)
                         .coerceIn((pillLeft + baseWidthDp).coerceAtMost(maxWidth), maxWidth)
                     val pillWidth = (pillRight - pillLeft)
                         .coerceAtLeast(baseWidthDp)

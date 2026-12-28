@@ -40,11 +40,20 @@ object ClassRingerScheduler {
         title: String,
         body: String,
         soundSelection: String,
-        soundInSilent: Boolean
+        soundInSilent: Boolean,
+        isFinalClassOver: Boolean = false
     ) {
-        val channelId = DeadlineReminderScheduler.ensureClassEndChannel(context, soundSelection)
-        val soundUri = SilentModeSoundPlayer.resolveClassEndSoundUri(context, soundSelection)
-        if (soundInSilent) {
+        val channelId = if (isFinalClassOver) {
+            DeadlineReminderScheduler.ensureFinalClassEndChannel(context, soundSelection)
+        } else {
+            DeadlineReminderScheduler.ensureClassEndChannel(context, soundSelection)
+        }
+        val soundUri = if (isFinalClassOver) {
+            SilentModeSoundPlayer.resolveFinalClassEndSoundUri(context, soundSelection)
+        } else {
+            SilentModeSoundPlayer.resolveClassEndSoundUri(context, soundSelection)
+        }
+        if (soundInSilent && soundUri != null) {
             SilentModeSoundPlayer.playUriIfEnabledAndSilentOrVibrateSync(context, soundUri, enabled = true)
         }
         val contentIntent = DeadlineReminderScheduler.openTabPendingIntent(
@@ -112,6 +121,8 @@ object ClassRingerScheduler {
         val autoRingerMode = prefs.autoClassRingerMode.first()
         val endVibeStyle = prefs.classEndVibrationStyle.first()
         val endSoundUri = prefs.classEndSoundUri.first()
+        val finalEndSoundEnabled = prefs.finalClassEndSoundEnabled.first()
+        val finalEndSoundUri = prefs.finalClassEndSoundUri.first()
         val endSoundInSilent = prefs.classEndSoundInSilentEnabled.first()
 
         // Detect exact moment a class ended (either into a break/end-of-day OR right into the next class)
@@ -123,13 +134,23 @@ object ClassRingerScheduler {
                 val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
                 val currentlySilent = audio?.ringerMode == AudioManager.RINGER_MODE_SILENT
                 val stayingInClass = inClass && autoRingerEnabled
+                val allClassesOver = !inClass && progress?.isShortBreak != true && runCatching {
+                    LiveProgressNotifier.areAllClassesOverForToday(appContext)
+                }.getOrDefault(false)
 
                 val endedLabel = prevClassKey.substringAfterLast("_").trim().ifBlank { "Class" }
+                val notifTitle = if (allClassesOver) "All Classes Over · $endedLabel" else "Class Ended · $endedLabel"
                 val nextSummary = when {
                     inClass && progress != null && progress.headline.isNotBlank() ->
                         "Next: ${progress.headline.removePrefix("Now: ").trim()}"
+                    allClassesOver -> "All classes are over for today"
                     progress?.isShortBreak == true -> "Break starts now"
-                    else -> "Classes over for now"
+                    else -> "Free period ahead"
+                }
+                val chosenSound = if (allClassesOver) {
+                    if (finalEndSoundEnabled) finalEndSoundUri else UserPreferences.SOUND_NONE
+                } else {
+                    endSoundUri
                 }
 
                 if (!stayingInClass && autoRingerEnabled) {
@@ -140,7 +161,7 @@ object ClassRingerScheduler {
                         SilentModeSoundPlayer.vibrateWithStyle(appContext, endVibeStyle, isEmergency = false, forcePreview = true)
                     }
                     if (endNotifEnabled) {
-                        postClassEndNotification(appContext, "Class Ended · $endedLabel", nextSummary, endSoundUri, endSoundInSilent)
+                        postClassEndNotification(appContext, notifTitle, nextSummary, chosenSound, endSoundInSilent, isFinalClassOver = allClassesOver)
                     }
                 } else if (currentlySilent && stayingInClass && autoRingerMode == AutoClassRingerMode.SILENT) {
                     // Back-to-back class while in Silent -> briefly switch to Vibrate so the end vibration plays, then return to Silent
@@ -149,7 +170,7 @@ object ClassRingerScheduler {
                         SilentModeSoundPlayer.vibrateWithStyle(appContext, endVibeStyle, isEmergency = false, forcePreview = true)
                     }
                     if (endNotifEnabled) {
-                        postClassEndNotification(appContext, "Class Ended · $endedLabel", nextSummary, endSoundUri, endSoundInSilent)
+                        postClassEndNotification(appContext, notifTitle, nextSummary, chosenSound, endSoundInSilent, isFinalClassOver = allClassesOver)
                     }
                     delay(950L)
                     setRingerModeIfAllowed(appContext, AudioManager.RINGER_MODE_SILENT)
@@ -158,7 +179,7 @@ object ClassRingerScheduler {
                         SilentModeSoundPlayer.vibrateWithStyle(appContext, endVibeStyle, isEmergency = false, forcePreview = true)
                     }
                     if (endNotifEnabled) {
-                        postClassEndNotification(appContext, "Class Ended · $endedLabel", nextSummary, endSoundUri, endSoundInSilent)
+                        postClassEndNotification(appContext, notifTitle, nextSummary, chosenSound, endSoundInSilent, isFinalClassOver = allClassesOver)
                     }
                 }
             }

@@ -162,7 +162,13 @@ class GroupsSettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val classEndSoundUri: StateFlow<String> = userPreferences.classEndSoundUri
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences.SOUND_CLASS_END_DEFAULT)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences.SOUND_REVECHO_DEFAULT)
+
+    val finalClassEndSoundEnabled: StateFlow<Boolean> = userPreferences.finalClassEndSoundEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    val finalClassEndSoundUri: StateFlow<String> = userPreferences.finalClassEndSoundUri
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences.SOUND_REVERBERCHO_DEFAULT)
 
     val classEndSoundInSilentEnabled: StateFlow<Boolean> = userPreferences.classEndSoundInSilentEnabled
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -281,6 +287,28 @@ class GroupsSettingsViewModel(
             val resolvedUri = SilentModeSoundPlayer.resolveClassEndSoundUri(context, uriString)
             SilentModeSoundPlayer.previewSoundUri(context, resolvedUri)
             showBanner("Class-end sound: $label")
+        }
+    }
+
+    fun setFinalClassEndSoundEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setFinalClassEndSoundEnabled(enabled)
+            val channelSelection = if (enabled) finalClassEndSoundUri.value else UserPreferences.SOUND_NONE
+            DeadlineReminderScheduler.ensureFinalClassEndChannel(context, channelSelection)
+            showBanner(
+                if (enabled) "Final class over sound enabled"
+                else "Final class over sound turned off"
+            )
+        }
+    }
+
+    fun setFinalClassEndSoundUri(context: Context, uriString: String, label: String) {
+        viewModelScope.launch {
+            userPreferences.setFinalClassEndSoundUri(uriString)
+            DeadlineReminderScheduler.ensureFinalClassEndChannel(context, uriString)
+            val resolvedUri = SilentModeSoundPlayer.resolveFinalClassEndSoundUri(context, uriString)
+            SilentModeSoundPlayer.previewSoundUri(context, resolvedUri)
+            showBanner("Final class over sound: $label")
         }
     }
 

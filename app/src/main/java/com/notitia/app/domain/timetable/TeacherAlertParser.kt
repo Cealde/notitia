@@ -53,11 +53,12 @@ object TeacherAlertParser {
         userRollNumber: Int?,
         zoneId: ZoneId = ZoneId.systemDefault(),
         userRollCode: String? = null,
-        userName: String? = null
+        userName: String? = null,
+        forceMentionedYou: Boolean = false
     ): TeacherMeetAlert? {
         if (text.isBlank()) return null
         if (SemesterFilter.isOldSemesterOnly(text, groupName, mappedSubjectCode, selectedElective)) return null
-        val nameOrTagMatched = RollNumberMatcher.matchesUserNameOrMention(text, userName)
+        val nameOrTagMatched = RollNumberMatcher.matchesUserNameOrMention(text, userName) || forceMentionedYou
         if (!callInVerbRegex.containsMatchIn(text) && !nameOrTagMatched) return null
 
         val rollEval = RollNumberMatcher.evaluate(text, activeBatchId, userRollNumber, userRollCode)
@@ -65,8 +66,10 @@ object TeacherAlertParser {
         if (optionalDoubtOrCollectRegex.containsMatchIn(text) && !rollEval.hasRollTargeting && !nameOrTagMatched) {
             return null
         }
-        // Only treat as a personal teacher callout if it matches the user's roll, batch+roll, or @name/name
+        // Only treat as a personal teacher callout if it matches the user's roll, batch+roll, @name/name,
+        // or WhatsApp explicitly flagged "Mentioned you" for this targeted message.
         val matchesPersonalTarget = (rollEval.matchesUser && (rollEval.hasRollTargeting || rollEval.hasBatchTargeting)) ||
+            forceMentionedYou ||
             (nameOrTagMatched && !(rollEval.hasRollTargeting && !rollEval.matchesUser))
         if (!matchesPersonalTarget) return null
         if (!rollEval.hasRollTargeting && !nameOrTagMatched) {

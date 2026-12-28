@@ -205,6 +205,8 @@ fun GroupsSettingsScreen(
     val classEndVibrationStyle by viewModel.classEndVibrationStyle.collectAsStateWithLifecycle()
     val classEndNotificationEnabled by viewModel.classEndNotificationEnabled.collectAsStateWithLifecycle()
     val classEndSoundUri by viewModel.classEndSoundUri.collectAsStateWithLifecycle()
+    val finalClassEndSoundEnabled by viewModel.finalClassEndSoundEnabled.collectAsStateWithLifecycle()
+    val finalClassEndSoundUri by viewModel.finalClassEndSoundUri.collectAsStateWithLifecycle()
     val classEndSoundInSilentEnabled by viewModel.classEndSoundInSilentEnabled.collectAsStateWithLifecycle()
     val listenerHealth by ListenerHealthTracker.state.collectAsStateWithLifecycle()
     val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
@@ -213,7 +215,10 @@ fun GroupsSettingsScreen(
         mutableStateOf(listOf(DeviceSoundOption("Duo Blip (Default)", UserPreferences.SOUND_DUO_BLIP)))
     }
     var classEndSoundOptions by remember {
-        mutableStateOf(listOf(DeviceSoundOption("Class End Chime (Default)", UserPreferences.SOUND_CLASS_END_DEFAULT)))
+        mutableStateOf(listOf(DeviceSoundOption("Revecho (Default)", UserPreferences.SOUND_REVECHO_DEFAULT)))
+    }
+    var finalClassEndSoundOptions by remember {
+        mutableStateOf(listOf(DeviceSoundOption("Reverbercho (Default)", UserPreferences.SOUND_REVERBERCHO_DEFAULT)))
     }
     LaunchedEffect(Unit) {
         deviceSoundOptions = withContext(Dispatchers.IO) {
@@ -221,6 +226,9 @@ fun GroupsSettingsScreen(
         }
         classEndSoundOptions = withContext(Dispatchers.IO) {
             SilentModeSoundPlayer.queryClassEndSoundOptions(context)
+        }
+        finalClassEndSoundOptions = withContext(Dispatchers.IO) {
+            SilentModeSoundPlayer.queryFinalClassEndSoundOptions(context)
         }
     }
 
@@ -237,6 +245,7 @@ fun GroupsSettingsScreen(
     var showElectiveMenu by remember { mutableStateOf(false) }
     var showSoundMenu by remember { mutableStateOf(false) }
     var showClassEndSoundMenu by remember { mutableStateOf(false) }
+    var showFinalClassEndSoundMenu by remember { mutableStateOf(false) }
     var showCustomHoursDialog by remember { mutableStateOf(false) }
     var showCustomEmergencyHoursDialog by remember { mutableStateOf(false) }
     var showModifyHourDialog by remember { mutableStateOf(false) }
@@ -1269,7 +1278,7 @@ fun GroupsSettingsScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Send a notification when a class finishes (defaults to the custom chime sound).",
+                                    text = "Send a notification when a class finishes (defaults to Revecho, or Reverbercho when all classes are over).",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -1329,6 +1338,67 @@ fun GroupsSettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                    Text(
+                                        text = "Final Class Over Sound",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                    Text(
+                                        text = "Plays when all classes are over for the day (uses the same Class End settings).",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                NotitiaSwitch(
+                                    checked = finalClassEndSoundEnabled,
+                                    onCheckedChange = { viewModel.setFinalClassEndSoundEnabled(context, it) },
+                                    checkedTrackColor = palette.primary
+                                )
+                            }
+                            if (finalClassEndSoundEnabled) {
+                                val finalEndSoundLabel = SilentModeSoundPlayer.resolveFinalClassEndSoundLabel(
+                                    finalClassEndSoundUri,
+                                    finalClassEndSoundOptions
+                                )
+                                Box {
+                                    MinimalTonalButton(
+                                        text = finalEndSoundLabel,
+                                        onClick = { showFinalClassEndSoundMenu = true },
+                                        containerColor = palette.primarySoft,
+                                        contentColor = palette.primaryText,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    DropdownMenu(
+                                        expanded = showFinalClassEndSoundMenu,
+                                        onDismissRequest = { showFinalClassEndSoundMenu = false }
+                                    ) {
+                                        finalClassEndSoundOptions.forEach { opt ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = opt.title,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            color = if (opt.uriString == finalClassEndSoundUri) {
+                                                                palette.primaryText
+                                                            } else {
+                                                                palette.textPrimary
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onClick = {
+                                                    viewModel.setFinalClassEndSoundUri(context, opt.uriString, opt.title)
+                                                    showFinalClassEndSoundMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
                                     text = "Play in Silent / Vibrate",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1351,13 +1421,35 @@ fun GroupsSettingsScreen(
                                         title = "Class Ended · Operating Systems",
                                         body = "Break starts now",
                                         soundSelection = classEndSoundUri,
-                                        soundInSilent = classEndSoundInSilentEnabled
+                                        soundInSilent = classEndSoundInSilentEnabled,
+                                        isFinalClassOver = false
                                     )
                                 },
                                 containerColor = palette.primarySoft,
                                 contentColor = palette.primaryText,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (finalClassEndSoundEnabled) {
+                                MinimalTonalButton(
+                                    text = "Test Final Class Over Sound",
+                                    onClick = {
+                                        if (classEndVibrationEnabled) {
+                                            SilentModeSoundPlayer.vibrateWithStyle(context, classEndVibrationStyle, isEmergency = false, forcePreview = true)
+                                        }
+                                        ClassRingerScheduler.postClassEndNotification(
+                                            context = context,
+                                            title = "All Classes Over · Operating Systems",
+                                            body = "All classes are over for today",
+                                            soundSelection = finalClassEndSoundUri,
+                                            soundInSilent = classEndSoundInSilentEnabled,
+                                            isFinalClassOver = true
+                                        )
+                                    },
+                                    containerColor = palette.primarySoft,
+                                    contentColor = palette.primaryText,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }

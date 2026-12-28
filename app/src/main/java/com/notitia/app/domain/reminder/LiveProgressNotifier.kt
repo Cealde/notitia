@@ -74,6 +74,87 @@ object LiveProgressNotifier {
         }
     }
 
+    suspend fun areAllClassesOverForToday(context: Context): Boolean {
+        val prefs = UserPreferences(context)
+        val batch = prefs.selectedBatch.first()
+        val elective = ElectiveCatalog.findById(prefs.selectedElectiveId.first())
+        val userRoll = prefs.userRollNumber.first()
+        val db = NotitiaDatabase.getInstance(context)
+
+        val metadata = prefs.timetableMetadataJsonForBatch(batch.id).first()?.let { raw ->
+            runCatching { json.decodeFromString<TimetableHeaderMetadata>(raw) }.getOrNull()
+        } ?: TimetableHeaderMetadata(
+            className = batch.className,
+            defaultRoom = batch.defaultRoom,
+            periods = TimetableHeaderMetadata.defaultPeriods()
+        )
+
+        val today = LocalDate.now()
+        val todayIso = today.toString()
+        val nowTime = LocalTime.now()
+
+        val holidayOverrides = db.holidayOverrideDao().getAllSnapshot().filter { it.batchId == batch.id }
+        val workingOverrides = holidayOverrides.filter { !it.isHoliday }
+        val overriddenDates = workingOverrides.map { it.dateIso }.toSet()
+        val addedHolidays = holidayOverrides.filter { it.isHoliday }.associate { it.dateIso to (it.title ?: "Holiday") }
+        if (com.notitia.app.domain.timetable.AcademicCalendar.getHoliday(today, overriddenDates, addedHolidays) != null) {
+            return true
+        }
+
+        val effectiveDayKey = if (todayIso in overriddenDates) {
+            workingOverrides.firstOrNull { it.dateIso == todayIso }?.timetableTemplateDayKey
+                ?: TimetableCancellationEngine.dayOfWeekKey(today.dayOfWeek)
+                ?: "FRI"
+        } else {
+            TimetableCancellationEngine.dayOfWeekKey(today.dayOfWeek)
+        } ?: return true
+
+        val allSlots = db.timetableDao().getAllSnapshot().filter { it.batchId == batch.id }
+        val baseSlots = allSlots.filter { it.dayOfWeek == effectiveDayKey }.sortedBy { it.startPeriod }
+        val slotOverrides = db.dateSlotOverrideDao().getForDate(todayIso).filter { it.batchId == batch.id }
+        val todaySlots = TimetableOverrideResolver.resolveDaySlots(baseSlots, slotOverrides, effectiveDayKey).map { it.slot }
+
+        val todayCancels = db.classCancellationDao().getActiveForDate(todayIso).filter { it.batchId == batch.id }
+        val activeCancelledPeriods = todayCancels.mapNotNull { it.periodNumber }.toSet()
+        val msgIds = (todayCancels.mapNotNull { it.sourceMessageId } +
+            slotOverrides.mapNotNull { it.sourceMessageId }).distinct()
+        val hasRemainingHallEvent = msgIds.mapNotNull { id -> db.messageDao().getById(id) }
+            .filter { it.batchId == batch.id }
+            .mapNotNull { msg ->
+                val msgTime = java.time.Instant.ofEpochMilli(msg.timestamp).atZone(ZoneId.systemDefault()).toLocalTime()
+                HallEventParser.parseHallSession(
+                    text = msg.text,
+                    selectedElective = elective,
+                    activeBatchId = batch.id,
+                    periodDefinitions = metadata.periods,
+                    userRollNumber = userRoll,
+                    referenceTime = msgTime
+                )?.takeIf { !it.isVenueChange }
+            }
+            .any { ev -> ev.endTime.isAfter(nowTime) }
+        if (hasRemainingHallEvent) return false
+
+        val periodBounds = metadata.periods.mapNotNull { p ->
+            TimetableClockHelper.parsePeriodRange(p.time)?.let { (s, e) -> p.period to (s to e) }
+        }.toMap()
+
+        return todaySlots.none { slot ->
+            if (slot.isBreak) return@none false
+            val endPeriod = (slot.startPeriod + slot.span - 1).coerceAtMost(9)
+            val endTime = periodBounds[endPeriod]?.second ?: return@none false
+            if (!endTime.isAfter(nowTime)) return@none false
+            if (slot.subjectCode == "SELF_LEARNING" && !(slot.id < 0L && slot.room.isNotBlank())) return@none false
+            if (slot.subjectCode == "ADVISORY" && slot.id > 0L) return@none false
+            if (slot.subjectCode == "TUTORIAL" && slot.id > 0L) return@none false
+            if (slot.subjectCode == "FREE_ELECTIVE" && elective != null && slot.id >= 0L && !elective.hasSlot(effectiveDayKey, slot.startPeriod)) {
+                return@none false
+            }
+            val periods = (slot.startPeriod until (slot.startPeriod + slot.span))
+            val allCancelled = slot.subjectCode != "HALL" && periods.all { it in activeCancelledPeriods }
+            !allCancelled
+        }
+    }
+
     suspend fun computeCurrentLiveProgress(context: Context): Pair<LiveProgressDisplayMode, LiveScheduleProgress?> {
         val prefs = UserPreferences(context)
         val mode = prefs.liveProgressDisplayMode.first()

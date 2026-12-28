@@ -550,25 +550,29 @@ private fun FeedMessageCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    CategoryBadge(category = message.category, onClick = onCategoryClick, isRelocated = isRelocated)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CategoryBadge(category = message.category, onClick = onCategoryClick, isRelocated = isRelocated)
 
-                    if (!message.detectedSubjectCode.isNullOrBlank()) {
-                        val subjectLabel = SubjectMatcher.shortSubjectNames[message.detectedSubjectCode]
-                            ?: message.detectedSubjectCode
-                        NotitiaPill(
-                            color = palette.surfaceSubtle,
-                            cornerRadius = 8.dp
-                        ) {
-                            Text(
-                                text = subjectLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(color = palette.secondary),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                        if (!message.detectedSubjectCode.isNullOrBlank()) {
+                            val subjectLabel = SubjectMatcher.shortSubjectNames[message.detectedSubjectCode]
+                                ?: message.detectedSubjectCode
+                            NotitiaPill(
+                                color = palette.surfaceSubtle,
+                                cornerRadius = 8.dp
+                            ) {
+                                Text(
+                                    text = subjectLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(color = palette.secondary),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
 

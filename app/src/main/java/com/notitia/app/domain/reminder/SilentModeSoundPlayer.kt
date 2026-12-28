@@ -47,13 +47,25 @@ object SilentModeSoundPlayer {
             ?: "Custom Phone Sound"
     }
 
+    private fun rawResourceUri(context: Context, @RawRes resId: Int, fallbackName: String): Uri {
+        val entryName = runCatching {
+            context.resources.getResourceEntryName(resId)
+        }.getOrDefault(fallbackName)
+        return Uri.parse("android.resource://${context.packageName}/raw/$entryName")
+    }
+
     fun resolveClassEndSoundUri(context: Context, selection: String): Uri? {
         return when {
-            selection.isBlank() || selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
-                val entryName = runCatching {
-                    context.resources.getResourceEntryName(R.raw.class_end_chime)
-                }.getOrDefault("class_end_chime")
-                Uri.parse("android.resource://${context.packageName}/raw/$entryName")
+            selection.isBlank() || selection == UserPreferences.SOUND_REVECHO_DEFAULT -> {
+                // Explicitly reference R.raw.revecho so R8 resource shrinking never removes it
+                rawResourceUri(context, R.raw.revecho, "revecho")
+            }
+            selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> {
+                // Explicitly reference R.raw.reverbercho so R8 resource shrinking never removes it
+                rawResourceUri(context, R.raw.reverbercho, "reverbercho")
+            }
+            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
+                rawResourceUri(context, R.raw.class_end_chime, "class_end_chime")
             }
             selection == UserPreferences.SOUND_NONE -> null
             else -> runCatching { Uri.parse(selection) }.getOrNull()
@@ -61,17 +73,59 @@ object SilentModeSoundPlayer {
     }
 
     fun resolveClassEndSoundLabel(selection: String, availableSounds: List<DeviceSoundOption>): String {
-        if (selection.isBlank() || selection == UserPreferences.SOUND_CLASS_END_DEFAULT) {
-            return "Class End Chime (Default)"
+        return when {
+            selection.isBlank() || selection == UserPreferences.SOUND_REVECHO_DEFAULT -> "Revecho (Default)"
+            selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> "Reverbercho"
+            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> "Class End Chime"
+            selection == UserPreferences.SOUND_NONE -> "None"
+            else -> availableSounds.firstOrNull { it.uriString == selection }?.title
+                ?: "Custom Phone Sound"
         }
-        return availableSounds.firstOrNull { it.uriString == selection }?.title
-            ?: "Custom Phone Sound"
+    }
+
+    fun resolveFinalClassEndSoundUri(context: Context, selection: String): Uri? {
+        return when {
+            selection.isBlank() || selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> {
+                rawResourceUri(context, R.raw.reverbercho, "reverbercho")
+            }
+            selection == UserPreferences.SOUND_REVECHO_DEFAULT -> {
+                rawResourceUri(context, R.raw.revecho, "revecho")
+            }
+            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
+                rawResourceUri(context, R.raw.class_end_chime, "class_end_chime")
+            }
+            selection == UserPreferences.SOUND_NONE -> null
+            else -> runCatching { Uri.parse(selection) }.getOrNull()
+        }
+    }
+
+    fun resolveFinalClassEndSoundLabel(selection: String, availableSounds: List<DeviceSoundOption>): String {
+        return when {
+            selection.isBlank() || selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> "Reverbercho (Default)"
+            selection == UserPreferences.SOUND_REVECHO_DEFAULT -> "Revecho"
+            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> "Class End Chime"
+            selection == UserPreferences.SOUND_NONE -> "None"
+            else -> availableSounds.firstOrNull { it.uriString == selection }?.title
+                ?: "Custom Phone Sound"
+        }
     }
 
     fun queryClassEndSoundOptions(context: Context): List<DeviceSoundOption> {
         val base = queryDeviceNotificationSounds(context)
         return buildList {
-            add(DeviceSoundOption("Class End Chime (Default)", UserPreferences.SOUND_CLASS_END_DEFAULT))
+            add(DeviceSoundOption("Revecho (Default)", UserPreferences.SOUND_REVECHO_DEFAULT))
+            add(DeviceSoundOption("Reverbercho", UserPreferences.SOUND_REVERBERCHO_DEFAULT))
+            add(DeviceSoundOption("Class End Chime", UserPreferences.SOUND_CLASS_END_DEFAULT))
+            addAll(base)
+        }
+    }
+
+    fun queryFinalClassEndSoundOptions(context: Context): List<DeviceSoundOption> {
+        val base = queryDeviceNotificationSounds(context)
+        return buildList {
+            add(DeviceSoundOption("Reverbercho (Default)", UserPreferences.SOUND_REVERBERCHO_DEFAULT))
+            add(DeviceSoundOption("Revecho", UserPreferences.SOUND_REVECHO_DEFAULT))
+            add(DeviceSoundOption("Class End Chime", UserPreferences.SOUND_CLASS_END_DEFAULT))
             addAll(base)
         }
     }

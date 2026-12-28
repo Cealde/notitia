@@ -144,6 +144,8 @@ class UserPreferences(context: Context) {
     companion object {
         const val SOUND_DUO_BLIP = "builtin:duo_blip"
         const val SOUND_CLASS_END_DEFAULT = "builtin:class_end_chime"
+        const val SOUND_REVECHO_DEFAULT = "builtin:revecho"
+        const val SOUND_REVERBERCHO_DEFAULT = "builtin:reverbercho"
         const val SOUND_NONE = "none"
     }
 
@@ -197,6 +199,8 @@ class UserPreferences(context: Context) {
         val CLASS_END_NOTIFICATION_ENABLED = booleanPreferencesKey("class_end_notification_enabled")
         val CLASS_END_SOUND_URI = stringPreferencesKey("class_end_sound_uri")
         val CLASS_END_SOUND_IN_SILENT_ENABLED = booleanPreferencesKey("class_end_sound_in_silent_enabled")
+        val FINAL_CLASS_END_SOUND_ENABLED = booleanPreferencesKey("final_class_end_sound_enabled")
+        val FINAL_CLASS_END_SOUND_URI = stringPreferencesKey("final_class_end_sound_uri")
         val LAST_ACTIVE_CLASS_KEY = stringPreferencesKey("last_active_class_key")
         val LAST_CLASS_END_ALERT_KEY = stringPreferencesKey("last_class_end_alert_key")
 
@@ -615,7 +619,15 @@ class UserPreferences(context: Context) {
     }
 
     val classEndSoundUri: Flow<String> = appContext.dataStore.data.map { prefs ->
-        prefs[Keys.CLASS_END_SOUND_URI] ?: SOUND_CLASS_END_DEFAULT
+        prefs[Keys.CLASS_END_SOUND_URI] ?: SOUND_REVECHO_DEFAULT
+    }
+
+    val finalClassEndSoundEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.FINAL_CLASS_END_SOUND_ENABLED] ?: true
+    }
+
+    val finalClassEndSoundUri: Flow<String> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.FINAL_CLASS_END_SOUND_URI] ?: SOUND_REVERBERCHO_DEFAULT
     }
 
     val classEndSoundInSilentEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
@@ -734,7 +746,19 @@ class UserPreferences(context: Context) {
 
     suspend fun setClassEndSoundUri(uri: String) {
         appContext.dataStore.edit { prefs ->
-            prefs[Keys.CLASS_END_SOUND_URI] = uri.ifBlank { SOUND_CLASS_END_DEFAULT }
+            prefs[Keys.CLASS_END_SOUND_URI] = uri.ifBlank { SOUND_REVECHO_DEFAULT }
+        }
+    }
+
+    suspend fun setFinalClassEndSoundEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.FINAL_CLASS_END_SOUND_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setFinalClassEndSoundUri(uri: String) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.FINAL_CLASS_END_SOUND_URI] = uri.ifBlank { SOUND_REVERBERCHO_DEFAULT }
         }
     }
 

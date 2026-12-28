@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 
 sealed class IngestOutcome {
     data object IgnoredDisabledGroup : IngestOutcome()
@@ -95,16 +96,19 @@ class MessageIngestionCoordinator(
         return created
     }
 
+    private val pendingMentionByGroup = ConcurrentHashMap<String, Long>()
+
     suspend fun ingestMessage(
         groupName: String,
         sender: String,
         text: String,
         timestamp: Long,
-        forceEnableGroup: Boolean = false
+        forceEnableGroup: Boolean = false,
+        explicitlyMentionedYou: Boolean = false
     ): IngestOutcome {
         val cleanGroup = groupName.trim()
-        val cleanText = text.trim()
-        if (cleanGroup.isEmpty() || cleanText.isEmpty()) {
+        val rawText = text.trim()
+        if (cleanGroup.isEmpty() || rawText.isEmpty()) {
             return IngestOutcome.Duplicate
         }
 
@@ -122,6 +126,29 @@ class MessageIngestionCoordinator(
         }
 
         val activeBatch = userPreferences.selectedBatch.first().id
+        val mentionKey = "$activeBatch|${group.groupName.lowercase()}"
+
+        // Standalone WhatsApp "📢 Mentioned you" banner: remember for the following message in this group
+        if (isMentionedYouMarker(rawText)) {
+            pendingMentionByGroup[mentionKey] = timestamp
+            return IngestOutcome.IgnoredUnimportant
+        }
+
+        val (hadInlineMention, cleanText) = stripMentionedYouPrefix(rawText)
+        if (cleanText.isEmpty()) {
+            pendingMentionByGroup[mentionKey] = timestamp
+            return IngestOutcome.IgnoredUnimportant
+        }
+
+        val pendingMentionTs = pendingMentionByGroup[mentionKey]
+        val hasRecentPendingMention = pendingMentionTs != null &&
+            timestamp >= pendingMentionTs - 10_000L &&
+            (timestamp - pendingMentionTs) <= MENTION_MARKER_TTL_MILLIS
+        val whatsappMentionedYou = explicitlyMentionedYou || hadInlineMention || hasRecentPendingMention
+        if (hasRecentPendingMention) {
+            pendingMentionByGroup.remove(mentionKey)
+        }
+
         val userRollNumber = userPreferences.userRollNumber.first()
         val userRollCode = userPreferences.userRollCode.first()
         val userName = userPreferences.userName.first()
@@ -131,6 +158,8 @@ class MessageIngestionCoordinator(
 
         val rollEval = RollNumberMatcher.evaluate(cleanText, activeBatch, userRollNumber, userRollCode)
         val matchesNameOrTag = RollNumberMatcher.matchesUserNameOrMention(cleanText, userName)
+        val targetsSpecificPeople = looksTargetedAtSpecificPeople(cleanText, rollEval.hasRollTargeting)
+        val mentionedAndTargeted = whatsappMentionedYou && (targetsSpecificPeople || isNameMentionDirective(cleanText))
         if (rollEval.isAttendanceChatter) {
             return IngestOutcome.IgnoredUnimportant
         }
@@ -145,14 +174,19 @@ class MessageIngestionCoordinator(
                     !RollNumberMatcher.evaluate(c, activeBatch, userRollNumber, userRollCode).hasRollTargeting &&
                     Regex("""\b(?:free|cancel(?:l)?ed|off|holiday)\b""", RegexOption.IGNORE_CASE).containsMatchIn(c)
             }
-        if ((rollEval.hasRollTargeting || rollEval.hasBatchTargeting) && !rollEval.matchesUser && !matchesNameOrTag && !hasGlobalFreeClause) {
+        if ((rollEval.hasRollTargeting || rollEval.hasBatchTargeting) &&
+            !rollEval.matchesUser &&
+            !matchesNameOrTag &&
+            !mentionedAndTargeted &&
+            !hasGlobalFreeClause
+        ) {
             return IngestOutcome.IgnoredOtherRoll
         }
         if (SemesterFilter.isOldSemesterOnly(cleanText, group.groupName, group.mappedSubjectCode, selectedElective)) {
             return IngestOutcome.IgnoredUnimportant
         }
 
-        val isImportantToUser = (rollEval.hasRollTargeting && rollEval.matchesUser) || matchesNameOrTag
+        val isImportantToUser = (rollEval.hasRollTargeting && rollEval.matchesUser) || matchesNameOrTag || mentionedAndTargeted
         var sideEffectText = cleanText
         var classification = classifier.classify(cleanText, timestamp)
         var answeredQuestionId: Long? = null
@@ -163,7 +197,7 @@ class MessageIngestionCoordinator(
                 classification = qa.classification
                 sideEffectText = qa.synthesizedText
                 answeredQuestionId = qa.answeredQuestion.id
-            } else if (matchesNameOrTag && isNameMentionDirective(cleanText)) {
+            } else if ((matchesNameOrTag || mentionedAndTargeted) && isNameMentionDirective(cleanText)) {
                 classification = classification.copy(category = MessageCategory.TEACHER_ALERT)
             }
         }
@@ -243,7 +277,8 @@ class MessageIngestionCoordinator(
             customTestTitle = testExamParsed?.calendarTitle,
             isImportantToUser = isImportantToUser,
             userRollCode = userRollCode,
-            userName = userName
+            userName = userName,
+            forceMentionedYou = mentionedAndTargeted
         )
 
         return IngestOutcome.Stored(savedMessage, mergedIntoExistingTodo = merged)
@@ -371,7 +406,8 @@ class MessageIngestionCoordinator(
         customTestTitle: String? = null,
         isImportantToUser: Boolean = false,
         userRollCode: String? = null,
-        userName: String? = null
+        userName: String? = null,
+        forceMentionedYou: Boolean = false
     ): Boolean {
         val batchId = message.batchId
         if (parsedBring != null && message.category != MessageCategory.QUESTION) {
@@ -429,7 +465,8 @@ class MessageIngestionCoordinator(
                     mappedSubjectCode = mappedSubjectCode,
                     userRollNumber = userRollNumber,
                     userRollCode = userRollCode,
-                    userName = userName
+                    userName = userName,
+                    forceMentionedYou = forceMentionedYou
                 )
                 false
             }
@@ -691,7 +728,8 @@ class MessageIngestionCoordinator(
         mappedSubjectCode: String?,
         userRollNumber: Int?,
         userRollCode: String? = null,
-        userName: String? = null
+        userName: String? = null,
+        forceMentionedYou: Boolean = false
     ) {
         val selectedElective = ElectiveCatalog.findById(userPreferences.selectedElectiveId.first())
         val parsed = TeacherAlertParser.parse(
@@ -704,7 +742,8 @@ class MessageIngestionCoordinator(
             activeBatchId = message.batchId,
             userRollNumber = userRollNumber,
             userRollCode = userRollCode,
-            userName = userName
+            userName = userName,
+            forceMentionedYou = forceMentionedYou
         ) ?: return
 
         val now = System.currentTimeMillis()
@@ -894,6 +933,37 @@ class MessageIngestionCoordinator(
         const val FEED_RETENTION_DAYS = 7L
         const val FEED_RETENTION_MILLIS = FEED_RETENTION_DAYS * 24L * 60L * 60L * 1000L
         const val POST_DEADLINE_GRACE_MILLIS = 4L * 60L * 60L * 1000L
+        private const val MENTION_MARKER_TTL_MILLIS = 5L * 60L * 1000L // 5 minutes
+        private val mentionedYouExactRegex = Regex(
+            """^\s*(?:[\uD83D\uDCE2\uD83D\uDCE3@]|📢|📣)?\s*mentioned\s+you\s*[.!:\-–—]*\s*$""",
+            RegexOption.IGNORE_CASE
+        )
+        private val mentionedYouPrefixRegex = Regex(
+            """^\s*(?:[\uD83D\uDCE2\uD83D\uDCE3@]|📢|📣)?\s*mentioned\s+you\s*(?:[:\-–—]|\n+)\s*(.+)$""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        private val specificPeopleTargetRegex = Regex(
+            """(?:@[a-z0-9_+.\-]{2,}|\b(?:following\s+(?:students?|people|roll\s*nos?)|these\s+students?|listed\s+below|defaulters?|you\s+guys|selected\s+students?|absentees?)\b)""",
+            RegexOption.IGNORE_CASE
+        )
+
+        fun isMentionedYouMarker(text: String): Boolean {
+            return mentionedYouExactRegex.matches(text.trim())
+        }
+
+        fun stripMentionedYouPrefix(text: String): Pair<Boolean, String> {
+            val trimmed = text.trim()
+            val match = mentionedYouPrefixRegex.matchEntire(trimmed)
+            return if (match != null) {
+                true to match.groupValues[1].trim()
+            } else {
+                false to trimmed
+            }
+        }
+
+        fun looksTargetedAtSpecificPeople(text: String, hasRollTargeting: Boolean): Boolean {
+            return hasRollTargeting || specificPeopleTargetRegex.containsMatchIn(text)
+        }
 
         fun sha256(input: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))

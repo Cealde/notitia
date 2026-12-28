@@ -105,6 +105,12 @@ class WhatsAppListenerService : NotificationListenerService() {
                         continue
                     }
 
+                    val notifMentionsYou = listOfNotNull(
+                        payload.extraSubText,
+                        payload.extraTitle,
+                        payload.messagingStyleConversationTitle
+                    ).any { it.contains("mentioned you", ignoreCase = true) }
+
                     var storedInNotif = 0
                     for (msg in parsed.messages) {
                         totalMessagesSeen++
@@ -112,7 +118,8 @@ class WhatsAppListenerService : NotificationListenerService() {
                             groupName = group.groupName,
                             sender = msg.sender,
                             text = msg.text,
-                            timestamp = msg.timestamp
+                            timestamp = msg.timestamp,
+                            explicitlyMentionedYou = notifMentionsYou
                         )
                         if (outcome is IngestOutcome.Stored) {
                             storedInNotif++

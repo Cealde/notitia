@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.1.8
+- Added a Final Class Over Sound option under Class End Notification with its own sound picker and on/off toggle, sharing the same Class End settings (including Play in Silent / Vibrate).
+- Set the new default sound for regular periods ending to Revecho, and the default sound for all classes over to Reverbercho (longer chime).
+- Moved the due date pill in Feed below the category tag and subject pill on each message card.
+- Added detection for WhatsApp "Mentioned you" alerts so messages addressed directly to you (like "@you come and meet me at 11:40") are captured as important alerts even when targeted to specific people.
+
 ## v1.1.7
 - Fixed **WhatsApp message detection** after the smaller download update by protecting notification parsing and listener components and showing live connection status in Permissions.
 - Made **Rosy White** truly rosy red/blush instead of blue-tinted.

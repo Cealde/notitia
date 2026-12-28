@@ -47,6 +47,35 @@ object SilentModeSoundPlayer {
             ?: "Custom Phone Sound"
     }
 
+    fun resolveClassEndSoundUri(context: Context, selection: String): Uri? {
+        return when {
+            selection.isBlank() || selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
+                val entryName = runCatching {
+                    context.resources.getResourceEntryName(R.raw.class_end_chime)
+                }.getOrDefault("class_end_chime")
+                Uri.parse("android.resource://${context.packageName}/raw/$entryName")
+            }
+            selection == UserPreferences.SOUND_NONE -> null
+            else -> runCatching { Uri.parse(selection) }.getOrNull()
+        }
+    }
+
+    fun resolveClassEndSoundLabel(selection: String, availableSounds: List<DeviceSoundOption>): String {
+        if (selection.isBlank() || selection == UserPreferences.SOUND_CLASS_END_DEFAULT) {
+            return "Class End Chime (Default)"
+        }
+        return availableSounds.firstOrNull { it.uriString == selection }?.title
+            ?: "Custom Phone Sound"
+    }
+
+    fun queryClassEndSoundOptions(context: Context): List<DeviceSoundOption> {
+        val base = queryDeviceNotificationSounds(context)
+        return buildList {
+            add(DeviceSoundOption("Class End Chime (Default)", UserPreferences.SOUND_CLASS_END_DEFAULT))
+            addAll(base)
+        }
+    }
+
     fun queryDeviceNotificationSounds(context: Context): List<DeviceSoundOption> {
         val result = mutableListOf(
             DeviceSoundOption("Duo Blip (Default)", UserPreferences.SOUND_DUO_BLIP)

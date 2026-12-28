@@ -341,8 +341,8 @@ fun FeedScreen(
 
         // Sub-page rows at the bottom above the navigation bar, auto-scrolling when selected.
         // The row currently controlled by left/right swipe gets a lighter highlighted pill color.
-        val activeRowBg = if (palette.isDark) Color(0xFFE05266) else Color(0xFFC44D6B)
-        val activeRowFg = Color.White
+        val activeRowBg = palette.primary
+        val activeRowFg = palette.onPrimary
         val groupsRowActive = state.activeSwipeMode == FeedSwipeDefault.GROUPS
         val categoryRowActive = state.activeSwipeMode == FeedSwipeDefault.CATEGORY
 

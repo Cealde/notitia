@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.7
+- Fixed **WhatsApp message detection** after the smaller download update by protecting notification parsing and listener components and showing live connection status in Permissions.
+- Made **Rosy White** truly rosy red/blush instead of blue-tinted.
+- Connected remaining red accents (Calendar test dots and Feed active row pill) to follow each theme's colors.
+- Added **Class End Notification** with your uploaded default chime, custom sound picker, **Play in Silent / Vibrate** toggle, and a test button.
+- Added a **double swipe up** on the bottom navigation bar to lift it twice as high (swiping down still drops it all the way down).
+
 ## v1.1.6
 - Added **Auto Silent / Vibrate During Classes** in Notifications: automatically switches your phone to Vibrate or Silent during active classes and returns to Sound during breaks, cancelled or free hours, holidays, and after college ends.
 - Added **Vibrate When Class Ends** with customizable vibration style (briefly lifts Silent if another class starts immediately, or switches back to Sound on breaks).

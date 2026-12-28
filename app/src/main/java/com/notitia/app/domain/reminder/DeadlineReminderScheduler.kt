@@ -36,6 +36,7 @@ class DeadlineReminderScheduler(
     companion object {
         const val CHANNEL_ID = "notitia_deadlines"
         const val NORMAL_CHANNEL_PREFIX = "notitia_deadlines_v4_"
+        const val CLASS_END_CHANNEL_PREFIX = "notitia_class_end_v1_"
         const val LEGACY_NORMAL_CHANNEL_PREFIX = "notitia_deadlines_v3_"
         const val LEGACY_NORMAL_CHANNEL_PREFIX_V2 = "notitia_deadlines_v2_"
         const val EMERGENCY_CHANNEL_ID = "notitia_emergency_deadlines_v4"
@@ -103,6 +104,46 @@ class DeadlineReminderScheduler(
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = context.getString(R.string.deadline_channel_desc)
+                    if (expectedSound != null) {
+                        setSound(expectedSound, audioAttrs)
+                    } else {
+                        setSound(null, null)
+                    }
+                    enableVibration(false)
+                }
+                runCatching { manager.createNotificationChannel(channel) }
+            }
+            return targetId
+        }
+
+        fun classEndChannelId(soundSelection: String): String {
+            val key = soundSelection.ifBlank { UserPreferences.SOUND_CLASS_END_DEFAULT }
+            return CLASS_END_CHANNEL_PREFIX + Integer.toHexString(key.hashCode())
+        }
+
+        fun ensureClassEndChannel(context: Context, soundSelection: String): String {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return CHANNEL_ID
+            val targetId = classEndChannelId(soundSelection)
+            runCatching {
+                manager.notificationChannels.forEach { ch ->
+                    if (ch.id.startsWith(CLASS_END_CHANNEL_PREFIX) && ch.id != targetId) {
+                        manager.deleteNotificationChannel(ch.id)
+                    }
+                }
+            }
+            val expectedSound = SilentModeSoundPlayer.resolveClassEndSoundUri(context, soundSelection)
+            if (manager.getNotificationChannel(targetId) == null) {
+                val audioAttrs = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .build()
+                val channel = NotificationChannel(
+                    targetId,
+                    "Class End Alerts",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Alerts when a class ends"
                     if (expectedSound != null) {
                         setSound(expectedSound, audioAttrs)
                     } else {

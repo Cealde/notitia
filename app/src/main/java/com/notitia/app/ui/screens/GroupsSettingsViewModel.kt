@@ -158,6 +158,15 @@ class GroupsSettingsViewModel(
     val classEndVibrationStyle: StateFlow<VibrationStyle> = userPreferences.classEndVibrationStyle
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VibrationStyle.THREE_TAP)
 
+    val classEndNotificationEnabled: StateFlow<Boolean> = userPreferences.classEndNotificationEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val classEndSoundUri: StateFlow<String> = userPreferences.classEndSoundUri
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserPreferences.SOUND_CLASS_END_DEFAULT)
+
+    val classEndSoundInSilentEnabled: StateFlow<Boolean> = userPreferences.classEndSoundInSilentEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val _exportedJson = MutableStateFlow<String?>(null)
     val exportedJson: StateFlow<String?> = _exportedJson.asStateFlow()
 
@@ -251,6 +260,33 @@ class GroupsSettingsViewModel(
     fun setClassEndVibrationStyle(style: VibrationStyle) {
         viewModelScope.launch {
             userPreferences.setClassEndVibrationStyle(style)
+        }
+    }
+
+    fun setClassEndNotificationEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setClassEndNotificationEnabled(enabled)
+            ClassRingerScheduler.syncAndScheduleNext(context)
+            showBanner(
+                if (enabled) "Class-end notifications enabled"
+                else "Class-end notifications turned off"
+            )
+        }
+    }
+
+    fun setClassEndSoundUri(context: Context, uriString: String, label: String) {
+        viewModelScope.launch {
+            userPreferences.setClassEndSoundUri(uriString)
+            DeadlineReminderScheduler.ensureClassEndChannel(context, uriString)
+            val resolvedUri = SilentModeSoundPlayer.resolveClassEndSoundUri(context, uriString)
+            SilentModeSoundPlayer.previewSoundUri(context, resolvedUri)
+            showBanner("Class-end sound: $label")
+        }
+    }
+
+    fun setClassEndSoundInSilentEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setClassEndSoundInSilentEnabled(enabled)
         }
     }
 

@@ -48,7 +48,7 @@ data class NotitiaPalette(
 )
 
 // 6 Light Themes:
-// 1. Rosy White (Burgundy #7B0D1E · Cherry Rose #9F2042 · Azure Mist #ECFAFF)
+// 1. Rosy White (Rosy Crimson #AD1430 · Cherry Rose #D42A4C · Soft Blush #FFF4F6)
 // 2. Arctic Mint (Pine Teal #0B5D51 · Jade #147A68 · Glacier Mint #EFFAF7)
 // 3. Lightest Blue (Deep Navy #123A6F · Steel Blue #1F5CA8 · Ice Paper #F6F9FD)
 // 4. Forest Sage (Deep Moss #2D5A27 · Leaf Green #417A39 · Sunlit Sage #F3F7F2)
@@ -65,42 +65,42 @@ data class NotitiaPalette(
 
 val LightCrimsonMistPalette = NotitiaPalette(
     isDark = false,
-    background = Color(0xFFECFAFF),
+    background = Color(0xFFFFF4F6),
     surface = Color(0xFFFFFFFF),
-    surfaceSubtle = Color(0xFFDCF2FA),
-    surfaceMuted = Color(0xFFC5E5F0),
+    surfaceSubtle = Color(0xFFFCE5EA),
+    surfaceMuted = Color(0xFFF6CCD6),
 
-    primary = Color(0xFF7B0D1E),
-    primaryText = Color(0xFF7B0D1E),
-    primarySoft = Color(0xFFF6D9E1),
-    onPrimary = Color(0xFFECFAFF),
+    primary = Color(0xFFAD1430),
+    primaryText = Color(0xFF8F1027),
+    primarySoft = Color(0xFFFAD8DF),
+    onPrimary = Color(0xFFFFF8F9),
 
-    secondary = Color(0xFF9F2042),
-    secondarySoft = Color(0xFFF9E2E8),
+    secondary = Color(0xFFD42A4C),
+    secondarySoft = Color(0xFFFCE3E8),
 
-    accent = Color(0xFF9F2042),
-    accentText = Color(0xFF7B0D1E),
-    accentSoft = Color(0xFFF9E2E8),
+    accent = Color(0xFFD42A4C),
+    accentText = Color(0xFF8F1027),
+    accentSoft = Color(0xFFFCE3E8),
 
-    danger = Color(0xFFA30000),
-    dangerSoft = Color(0xFFFADADA),
+    danger = Color(0xFFC21833),
+    dangerSoft = Color(0xFFFDDCE1),
 
-    info = Color(0xFF9F2042),
-    infoSoft = Color(0xFFF5DCE4),
+    info = Color(0xFFB52B4A),
+    infoSoft = Color(0xFFF9DEE4),
 
     success = Color(0xFF2B6F52),
     successSoft = Color(0xFFD9EFE4),
 
-    cancelledCellBg = Color(0xFFD1D5DB),
-    cancelledCellText = Color(0xFF6B7280),
+    cancelledCellBg = Color(0xFFDDD2D5),
+    cancelledCellText = Color(0xFF6E5D62),
 
-    holidayOverlay = Color(0xFFA30000),
+    holidayOverlay = Color(0xFFC21833),
 
-    textPrimary = Color(0xFF1A070C),
-    textSecondary = Color(0xFF5A3B44),
-    divider = Color(0xFFC7E2EC),
-    gridBorder = Color(0xFF9F2042),
-    pixelBorder = Color(0xFF7B0D1E)
+    textPrimary = Color(0xFF260910),
+    textSecondary = Color(0xFF6E434E),
+    divider = Color(0xFFEFBAC6),
+    gridBorder = Color(0xFFD42A4C),
+    pixelBorder = Color(0xFFAD1430)
 )
 
 val LightArcticMintPalette = NotitiaPalette(
@@ -549,7 +549,7 @@ val DarkSynthwavePalette = NotitiaPalette(
 )
 
 fun themeSwatchColors(mode: ThemeMode): Pair<Color, Color> = when (mode) {
-    ThemeMode.CRIMSON_MIST -> Color(0xFFECFAFF) to Color(0xFF7B0D1E)
+    ThemeMode.CRIMSON_MIST -> Color(0xFFFFE6EC) to Color(0xFFAD1430)
     ThemeMode.ARCTIC_MINT -> Color(0xFFEFFAF7) to Color(0xFF0B5D51)
     ThemeMode.PAPER_COBALT -> Color(0xFFF4F8FD) to Color(0xFF123A6F)
     ThemeMode.FOREST_SAGE -> Color(0xFFF3F7F2) to Color(0xFF2D5A27)

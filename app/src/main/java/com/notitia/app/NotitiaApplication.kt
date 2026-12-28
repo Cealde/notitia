@@ -134,6 +134,8 @@ class NotitiaApplication : Application() {
             runCatching {
                 val selectedSound = container.userPreferences.normalNotificationSoundUri.first()
                 DeadlineReminderScheduler.ensureNormalDeadlineChannel(this@NotitiaApplication, selectedSound)
+                val classEndSound = container.userPreferences.classEndSoundUri.first()
+                DeadlineReminderScheduler.ensureClassEndChannel(this@NotitiaApplication, classEndSound)
             }
             runCatching { container.timetableRepository.ensureInitialized() }
             runCatching { container.database.todoDao().deleteExpiredAlerts(System.currentTimeMillis()) }
@@ -198,6 +200,7 @@ class NotitiaApplication : Application() {
 
         // Default normal channel initialized with Duo Blip sound (recreated per sound selection when changed)
         DeadlineReminderScheduler.ensureNormalDeadlineChannel(this, UserPreferences.SOUND_DUO_BLIP)
+        DeadlineReminderScheduler.ensureClassEndChannel(this, UserPreferences.SOUND_CLASS_END_DEFAULT)
 
         // Use stable resource-name URIs (raw/...) instead of numeric R.raw IDs so resource reordering never swaps sounds
         val emergencySound = Uri.parse("android.resource://$packageName/raw/emergency_alarm")

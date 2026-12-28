@@ -127,10 +127,12 @@ import com.notitia.app.data.preferences.FeedSwipeDefault
 import com.notitia.app.data.preferences.LiveProgressDisplayMode
 import com.notitia.app.data.preferences.UserPreferences
 import com.notitia.app.data.preferences.VibrationStyle
+import com.notitia.app.domain.reminder.ClassRingerScheduler
 import com.notitia.app.domain.reminder.DeadlineReminderScheduler
 import com.notitia.app.domain.reminder.DeviceSoundOption
 import com.notitia.app.domain.reminder.LiveProgressNotifier
 import com.notitia.app.domain.reminder.SilentModeSoundPlayer
+import com.notitia.app.service.ListenerHealthTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.notitia.app.domain.timetable.ElectiveCatalog
@@ -201,14 +203,24 @@ fun GroupsSettingsScreen(
     val autoClassRingerMode by viewModel.autoClassRingerMode.collectAsStateWithLifecycle()
     val classEndVibrationEnabled by viewModel.classEndVibrationEnabled.collectAsStateWithLifecycle()
     val classEndVibrationStyle by viewModel.classEndVibrationStyle.collectAsStateWithLifecycle()
+    val classEndNotificationEnabled by viewModel.classEndNotificationEnabled.collectAsStateWithLifecycle()
+    val classEndSoundUri by viewModel.classEndSoundUri.collectAsStateWithLifecycle()
+    val classEndSoundInSilentEnabled by viewModel.classEndSoundInSilentEnabled.collectAsStateWithLifecycle()
+    val listenerHealth by ListenerHealthTracker.state.collectAsStateWithLifecycle()
     val exportedJson by viewModel.exportedJson.collectAsStateWithLifecycle()
 
     var deviceSoundOptions by remember {
         mutableStateOf(listOf(DeviceSoundOption("Duo Blip (Default)", UserPreferences.SOUND_DUO_BLIP)))
     }
+    var classEndSoundOptions by remember {
+        mutableStateOf(listOf(DeviceSoundOption("Class End Chime (Default)", UserPreferences.SOUND_CLASS_END_DEFAULT)))
+    }
     LaunchedEffect(Unit) {
         deviceSoundOptions = withContext(Dispatchers.IO) {
             SilentModeSoundPlayer.queryDeviceNotificationSounds(context)
+        }
+        classEndSoundOptions = withContext(Dispatchers.IO) {
+            SilentModeSoundPlayer.queryClassEndSoundOptions(context)
         }
     }
 
@@ -224,6 +236,7 @@ fun GroupsSettingsScreen(
     var showSimulatorDialog by remember { mutableStateOf(false) }
     var showElectiveMenu by remember { mutableStateOf(false) }
     var showSoundMenu by remember { mutableStateOf(false) }
+    var showClassEndSoundMenu by remember { mutableStateOf(false) }
     var showCustomHoursDialog by remember { mutableStateOf(false) }
     var showCustomEmergencyHoursDialog by remember { mutableStateOf(false) }
     var showModifyHourDialog by remember { mutableStateOf(false) }
@@ -1240,6 +1253,113 @@ fun GroupsSettingsScreen(
                             )
                         }
                     }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Class End Notification + Custom Sound + Silent/Vibrate Override
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Class End Notification",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Send a notification when a class finishes (defaults to the custom chime sound).",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            NotitiaSwitch(
+                                checked = classEndNotificationEnabled,
+                                onCheckedChange = { viewModel.setClassEndNotificationEnabled(context, it) },
+                                checkedTrackColor = palette.primary
+                            )
+                        }
+                        if (classEndNotificationEnabled) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Class End Sound",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                val endSoundLabel = SilentModeSoundPlayer.resolveClassEndSoundLabel(
+                                    classEndSoundUri,
+                                    classEndSoundOptions
+                                )
+                                Box {
+                                    MinimalTonalButton(
+                                        text = endSoundLabel,
+                                        onClick = { showClassEndSoundMenu = true },
+                                        containerColor = palette.primarySoft,
+                                        contentColor = palette.primaryText,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    DropdownMenu(
+                                        expanded = showClassEndSoundMenu,
+                                        onDismissRequest = { showClassEndSoundMenu = false }
+                                    ) {
+                                        classEndSoundOptions.forEach { opt ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = opt.title,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            color = if (opt.uriString == classEndSoundUri) {
+                                                                palette.primaryText
+                                                            } else {
+                                                                palette.textPrimary
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onClick = {
+                                                    viewModel.setClassEndSoundUri(context, opt.uriString, opt.title)
+                                                    showClassEndSoundMenu = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Play in Silent / Vibrate",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                )
+                                NotitiaSwitch(
+                                    checked = classEndSoundInSilentEnabled,
+                                    onCheckedChange = { viewModel.setClassEndSoundInSilentEnabled(it) },
+                                    checkedTrackColor = palette.primary
+                                )
+                            }
+                            MinimalTonalButton(
+                                text = "Test Class End Notification & Sound",
+                                onClick = {
+                                    if (classEndVibrationEnabled) {
+                                        SilentModeSoundPlayer.vibrateWithStyle(context, classEndVibrationStyle, isEmergency = false, forcePreview = true)
+                                    }
+                                    ClassRingerScheduler.postClassEndNotification(
+                                        context = context,
+                                        title = "Class Ended · Operating Systems",
+                                        body = "Break starts now",
+                                        soundSelection = classEndSoundUri,
+                                        soundInSilent = classEndSoundInSilentEnabled
+                                    )
+                                },
+                                containerColor = palette.primarySoft,
+                                contentColor = palette.primaryText,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1260,8 +1380,13 @@ fun GroupsSettingsScreen(
 
                     PermissionRow(
                         title = "WhatsApp Notification Access",
-                        subtitle = if (listenerEnabled) "Active — listening for selected groups" else "Required to read WhatsApp group notifications",
-                        isGranted = listenerEnabled,
+                        subtitle = when {
+                            !listenerEnabled -> "Required to read WhatsApp group notifications"
+                            !listenerHealth.isConnected -> "Permission granted, but Android paused the listener — toggle access off & on, then tap Rescan below"
+                            !listenerHealth.lastStatusNote.isNullOrBlank() -> "Connected · ${listenerHealth.lastStatusNote}"
+                            else -> "Connected — listening for watched groups"
+                        },
+                        isGranted = listenerEnabled && listenerHealth.isConnected,
                         actionLabel = if (listenerEnabled) "Open" else "Enable",
                         onAction = {
                             runCatching {

@@ -143,6 +143,7 @@ class UserPreferences(context: Context) {
 
     companion object {
         const val SOUND_DUO_BLIP = "builtin:duo_blip"
+        const val SOUND_CLASS_END_DEFAULT = "builtin:class_end_chime"
         const val SOUND_NONE = "none"
     }
 
@@ -193,6 +194,9 @@ class UserPreferences(context: Context) {
         val AUTO_RINGER_APPLIED = booleanPreferencesKey("auto_ringer_applied")
         val CLASS_END_VIBRATION_ENABLED = booleanPreferencesKey("class_end_vibration_enabled")
         val CLASS_END_VIBRATION_STYLE = stringPreferencesKey("class_end_vibration_style")
+        val CLASS_END_NOTIFICATION_ENABLED = booleanPreferencesKey("class_end_notification_enabled")
+        val CLASS_END_SOUND_URI = stringPreferencesKey("class_end_sound_uri")
+        val CLASS_END_SOUND_IN_SILENT_ENABLED = booleanPreferencesKey("class_end_sound_in_silent_enabled")
         val LAST_ACTIVE_CLASS_KEY = stringPreferencesKey("last_active_class_key")
         val LAST_CLASS_END_ALERT_KEY = stringPreferencesKey("last_class_end_alert_key")
 
@@ -606,6 +610,18 @@ class UserPreferences(context: Context) {
             .getOrDefault(VibrationStyle.THREE_TAP)
     }
 
+    val classEndNotificationEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.CLASS_END_NOTIFICATION_ENABLED] ?: false
+    }
+
+    val classEndSoundUri: Flow<String> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.CLASS_END_SOUND_URI] ?: SOUND_CLASS_END_DEFAULT
+    }
+
+    val classEndSoundInSilentEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.CLASS_END_SOUND_IN_SILENT_ENABLED] ?: false
+    }
+
     val lastActiveClassKey: Flow<String?> = appContext.dataStore.data.map { prefs ->
         prefs[Keys.LAST_ACTIVE_CLASS_KEY]
     }
@@ -707,6 +723,24 @@ class UserPreferences(context: Context) {
     suspend fun setClassEndVibrationStyle(style: VibrationStyle) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.CLASS_END_VIBRATION_STYLE] = style.name
+        }
+    }
+
+    suspend fun setClassEndNotificationEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.CLASS_END_NOTIFICATION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setClassEndSoundUri(uri: String) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.CLASS_END_SOUND_URI] = uri.ifBlank { SOUND_CLASS_END_DEFAULT }
+        }
+    }
+
+    suspend fun setClassEndSoundInSilentEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.CLASS_END_SOUND_IN_SILENT_ENABLED] = enabled
         }
     }
 

@@ -1184,7 +1184,7 @@ private fun FloatingElasticBottomBar(
     }
 
     var barHeightPx by remember { mutableIntStateOf(0) }
-    var isBarLifted by remember { mutableStateOf(false) }
+    var barLiftLevel by remember { mutableIntStateOf(0) } // 0 = bottom, 1 = lifted, 2 = double-lifted
     var isPointerInteracting by remember { mutableStateOf(false) }
     var activityNonce by remember { mutableIntStateOf(0) }
 
@@ -1192,7 +1192,11 @@ private fun FloatingElasticBottomBar(
         (if (barHeightPx > 0) barHeightPx.toFloat() else 64.dp.toPx()).toDp()
     }
     val barLiftOffsetY by animateDpAsState(
-        targetValue = if (isBarLifted) -barHeightDp * 1.45f else 0.dp,
+        targetValue = when (barLiftLevel) {
+            1 -> -barHeightDp * 1.45f
+            2 -> -barHeightDp * 2.90f
+            else -> 0.dp
+        },
         animationSpec = spring(
             dampingRatio = 0.80f,
             stiffness = Spring.StiffnessMediumLow
@@ -1201,10 +1205,10 @@ private fun FloatingElasticBottomBar(
     )
 
     // Automatically fall back down after 1 second of inactivity while lifted
-    LaunchedEffect(isBarLifted, isPointerInteracting, activityNonce) {
-        if (isBarLifted && !isPointerInteracting) {
+    LaunchedEffect(barLiftLevel, isPointerInteracting, activityNonce) {
+        if (barLiftLevel > 0 && !isPointerInteracting) {
             delay(1000L)
-            isBarLifted = false
+            barLiftLevel = 0
         }
     }
 
@@ -1280,18 +1284,18 @@ private fun FloatingElasticBottomBar(
                             }
                             val dxFromStart = ch.position.x - startX
 
-                            // Swipe up on the navigation bar lifts it up by 1x its height; swipe down lowers it
+                            // Swipe up on the navigation bar lifts it (up to 2 levels); swipe down drops all the way to 0
                             if (!claimingHorizontal && !liftHandledInGesture) {
                                 if (accumDy <= -swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.15f) {
-                                    isBarLifted = true
+                                    barLiftLevel = (barLiftLevel + 1).coerceAtMost(2)
                                     liftHandledInGesture = true
                                     activityNonce++
                                     horizAnchorX = ch.position.x
                                     horizStartTime = ch.uptimeMillis
                                     ch.consume()
                                     continue
-                                } else if (isBarLifted && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
-                                    isBarLifted = false
+                                } else if (barLiftLevel > 0 && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
+                                    barLiftLevel = 0
                                     liftHandledInGesture = true
                                     ch.consume()
                                     break
@@ -1434,7 +1438,7 @@ private fun FloatingElasticBottomBar(
                                         indication = null,
                                         onClick = {
                                             onSelect(dest)
-                                            if (isBarLifted) {
+                                            if (barLiftLevel > 0) {
                                                 activityNonce++
                                             }
                                         }

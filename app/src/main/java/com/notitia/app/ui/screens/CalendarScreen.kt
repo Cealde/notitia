@@ -546,7 +546,7 @@ private fun MonthGrid(
                                                 add(if (isSelected) Color(0xFFFDE047) else Color(0xFFEAB308))
                                             }
                                             if (hasTestOrInterim) {
-                                                add(if (isSelected) Color(0xFFFF8A8A) else Color(0xFFEF4444))
+                                                add(if (isSelected) palette.onPrimary else palette.danger)
                                             }
                                             if (necessities.isNotEmpty()) {
                                                 add(if (isSelected) Color(0xFF86EFAC) else Color(0xFF22C55E))
@@ -590,7 +590,7 @@ private fun MonthGrid(
                                                 add(if (isSelected) Color(0xFFFDE047) else Color(0xFFEAB308))
                                             }
                                             if (hasTestOrInterim) {
-                                                add(if (isSelected) Color(0xFFFF8A8A) else Color(0xFFEF4444))
+                                                add(if (isSelected) palette.onPrimary else palette.danger)
                                             }
                                             if (necessities.isNotEmpty()) {
                                                 add(if (isSelected) Color(0xFF86EFAC) else Color(0xFF22C55E))

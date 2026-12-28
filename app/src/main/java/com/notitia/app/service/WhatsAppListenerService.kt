@@ -73,7 +73,7 @@ class WhatsAppListenerService : NotificationListenerService() {
             var discoveredDisabled = 0
             var totalMessagesSeen = 0
 
-            runCatching {
+            val ingestAttempt = runCatching {
                 ingestMutex.withLock {
                 container.timetableRepository.ensureInitialized()
                 val knownGroupNames = container.database.watchedGroupDao()
@@ -129,6 +129,9 @@ class WhatsAppListenerService : NotificationListenerService() {
                 }
                 }
             }
+            ingestAttempt.onFailure { err ->
+                ListenerHealthTracker.recordRescanSummary("Listener error: ${err.javaClass.simpleName}: ${err.message ?: "unknown"}")
+            }
 
             if (reportSummary) {
                 val summary = buildString {
@@ -151,7 +154,9 @@ class WhatsAppListenerService : NotificationListenerService() {
         notification: Notification
     ): RawNotificationPayload {
         val extras = notification.extras
-        val messagingStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+        val messagingStyle = runCatching {
+            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+        }.getOrNull()
 
         val styleMessages = messagingStyle?.messages?.map { msg ->
             RawStyleMessage(

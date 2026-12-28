@@ -41,4 +41,15 @@
 }
 -keep public class com.notitia.app.NotitiaApplication
 -keep public class com.notitia.app.MainActivity
+
+# Keep WhatsApp notification listener, MessagingStyle parsing, Room enums, and ML classifier safe under R8
+-keep class com.notitia.app.service.** { *; }
+-keep class com.notitia.app.domain.classifier.** { *; }
+-keep enum com.notitia.app.data.local.** { *; }
+-keep class androidx.core.app.NotificationCompat$MessagingStyle** { *; }
+-keep class androidx.core.app.Person** { *; }
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 -keepattributes SourceFile,LineNumberTable

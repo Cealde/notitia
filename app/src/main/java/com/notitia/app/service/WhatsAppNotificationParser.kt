@@ -76,7 +76,10 @@ object WhatsAppNotificationParser {
                 val strippedExtraTitle = normalizeGroupTitle(rawExtraTitle)
                 val explicitlyGroup = payload.messagingStyleIsGroup == true || payload.isGroupConversationExtra == true
                 val matchesKnownGroup = strippedExtraTitle != null &&
-                    knownGroupNames.any { it.equals(strippedExtraTitle, ignoreCase = true) }
+                    knownGroupNames.any { known ->
+                        val normKnown = normalizeGroupTitle(known)
+                        normKnown != null && normKnown.equals(strippedExtraTitle, ignoreCase = true)
+                    }
 
                 if (explicitlyGroup || matchesKnownGroup) {
                     resolvedGroupName = strippedExtraTitle

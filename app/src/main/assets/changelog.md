@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0
+- Redesigned Task cards so the subject appears as its own pill, the sent date/time (dd/mm/yy  xx:xx) replaces the 12h pill, and the due date pill sits flush on the same line as Source and Done.
+- Added a Time Format setting in Preferences to switch between 24h and 12h (AM/PM), defaulting to your phone's system setting with no extra permissions required.
+- Added a Done section in Tasks: marking a task Done shows the green completion highlight, slides it right into Done, and automatically clears completed tasks after 15 days.
+- Added long-drag scrubbing across sub-pages in Feed and Tasks using the same sensitivity as the bottom navigation bar.
+- Tightened the vertical gap between the two filter pill rows in Feed.
+- Added a 0.5-second edge long-hold (about 7 cm up from the bottom on the left or right edge) that brings the bottom navigation bar up to that height and drops it back down automatically under the usual rules.
+- Added a Personalize step during first-time setup to pick a theme, biometric/password lock, live class countdown pill, auto vibrate/silent during classes, and class end sound.
+- Added a new Click Drag vibration style (one sharp click, short pause, then a sustained drag).
+- Removed the old Class End Chime audio file.
+
 ## v1.1.9
 - Added a What's New / Changelog button in App Updates so you can reopen the release changelog popup anytime.
 - Swapped Revecho and Reverbercho sounds and replaced Revecho with the clean short chime for a single class ending (Reverbercho plays when all classes are over).

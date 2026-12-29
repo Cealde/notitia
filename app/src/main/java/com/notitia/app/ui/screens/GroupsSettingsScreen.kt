@@ -125,6 +125,7 @@ import com.notitia.app.data.preferences.AutoClassRingerMode
 import com.notitia.app.data.preferences.CseBatch
 import com.notitia.app.data.preferences.FeedSwipeDefault
 import com.notitia.app.data.preferences.LiveProgressDisplayMode
+import com.notitia.app.data.preferences.TimeFormatMode
 import com.notitia.app.data.preferences.UserPreferences
 import com.notitia.app.data.preferences.VibrationStyle
 import com.notitia.app.domain.reminder.ClassRingerScheduler
@@ -189,6 +190,7 @@ fun GroupsSettingsScreen(
     val emergencySoundInSilentEnabled by viewModel.emergencySoundInSilentEnabled.collectAsStateWithLifecycle()
     val timetableSoundInSilentEnabled by viewModel.timetableSoundInSilentEnabled.collectAsStateWithLifecycle()
     val feedSwipeDefault by viewModel.feedSwipeDefault.collectAsStateWithLifecycle()
+    val timeFormatMode by viewModel.timeFormatMode.collectAsStateWithLifecycle()
     val timetableSlots by viewModel.timetableSlots.collectAsStateWithLifecycle()
     val selectedBatch by viewModel.selectedBatch.collectAsStateWithLifecycle()
     val userRollNumber by viewModel.userRollNumber.collectAsStateWithLifecycle()
@@ -649,6 +651,29 @@ fun GroupsSettingsScreen(
                                     label = mode.label,
                                     selected = feedSwipeDefault == mode,
                                     onClick = { viewModel.setFeedSwipeDefault(mode) }
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Time Format Selector (12h / 24h, defaults to phone setting)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(text = "Time Format", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Switch between 24-hour and AM/PM time across the app (defaults to your phone's time setting).",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            TimeFormatMode.entries.forEach { mode ->
+                                MinimalFilterPill(
+                                    label = mode.label,
+                                    selected = timeFormatMode == mode,
+                                    onClick = { viewModel.setTimeFormatMode(mode) }
                                 )
                             }
                         }

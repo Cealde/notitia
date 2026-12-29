@@ -49,6 +49,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +60,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.Dp
+import com.notitia.app.MainActivity
+import com.notitia.app.data.preferences.AutoClassRingerMode
+import com.notitia.app.data.preferences.LiveProgressDisplayMode
+import com.notitia.app.data.preferences.UserPreferences
+import com.notitia.app.domain.reminder.ClassRingerScheduler
+import com.notitia.app.domain.reminder.SilentModeSoundPlayer
+import com.notitia.app.domain.security.AppLockHelper
+import com.notitia.app.ui.components.NotitiaSwitch
+import com.notitia.app.ui.theme.ThemeMode
+import com.notitia.app.ui.theme.themeSwatchColors
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -349,8 +365,63 @@ fun NotitiaAppRoot(
     }
 
     val navEase = FastOutSlowInEasing
+    val densityRoot = LocalDensity.current
+    val edgeHoldStripPx = with(densityRoot) { 28.dp.toPx() }
+    val edgeHoldBandHalfPx = with(densityRoot) { 40.dp.toPx() }
+    val edgeHoldSlopPx = with(densityRoot) { 16.dp.toPx() }
+    val sevenCmFromBottomPx = remember(appContext, densityRoot) {
+        val dm = appContext.resources.displayMetrics
+        val ydpi = if (dm.ydpi in 80f..1000f) dm.ydpi else 160f * dm.density
+        (7f / 2.54f) * ydpi
+    }
+    var edgeLiftOffsetDp by remember { mutableStateOf<Dp?>(null) }
+    var edgeLiftNonce by remember { mutableIntStateOf(0) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(hasChosenBatch, sevenCmFromBottomPx) {
+                if (hasChosenBatch != true) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val isNearEdge = down.position.x <= edgeHoldStripPx || down.position.x >= size.width - edgeHoldStripPx
+                    val distFromBottomPx = size.height.toFloat() - down.position.y
+                    if (!isNearEdge || abs(distFromBottomPx - sevenCmFromBottomPx) > edgeHoldBandHalfPx) {
+                        return@awaitEachGesture
+                    }
+                    val pointerId = down.id
+                    val startPos = down.position
+                    val heldFullDuration = withTimeoutOrNull(500L) {
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == pointerId } ?: return@withTimeoutOrNull false
+                            if (!ch.pressed) return@withTimeoutOrNull false
+                            if ((ch.position - startPos).getDistance() > edgeHoldSlopPx) return@withTimeoutOrNull false
+                        }
+                        @Suppress("UNREACHABLE_CODE")
+                        false
+                    } == null
+
+                    if (heldFullDuration) {
+                        SilentModeSoundPlayer.vibrateButtonTap(appContext)
+                        val liftPx = (distFromBottomPx - with(densityRoot) { 44.dp.toPx() })
+                            .coerceIn(
+                                with(densityRoot) { 64.dp.toPx() },
+                                (size.height.toFloat() * 0.65f).coerceAtLeast(with(densityRoot) { 120.dp.toPx() })
+                            )
+                        edgeLiftOffsetDp = with(densityRoot) { (-liftPx).toDp() }
+                        edgeLiftNonce++
+                        // Consume pointer release so nothing beneath gets tapped
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == pointerId } ?: break
+                            ch.consume()
+                            if (!ch.pressed) break
+                        }
+                    }
+                }
+            }
+    ) {
         Scaffold(
             containerColor = palette.background
         ) { innerPadding ->
@@ -440,7 +511,10 @@ fun NotitiaAppRoot(
             FloatingElasticBottomBar(
                 routes = routes,
                 selectedIndex = selectedIndex,
-                onSelect = ::navigateTo
+                onSelect = ::navigateTo,
+                externalLiftOffsetDp = edgeLiftOffsetDp,
+                externalLiftNonce = edgeLiftNonce,
+                onExternalLiftCleared = { edgeLiftOffsetDp = null }
             )
         }
 
@@ -922,7 +996,7 @@ fun NotitiaAppRoot(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Step ${onboardingStep + 1} of 3",
+                            text = "Step ${onboardingStep + 1} of 4",
                             style = MaterialTheme.typography.labelSmall.copy(color = palette.primaryText)
                         )
                         when (onboardingStep) {
@@ -1035,9 +1109,268 @@ fun NotitiaAppRoot(
                                         onClick = { onboardingStep = 0 }
                                     )
                                     MinimalButton(
-                                        text = "Next: Permissions",
+                                        text = "Next: Personalize",
                                         enabled = rollInput.isBlank() || parsedRollNum != null,
                                         onClick = { onboardingStep = 2 },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                            2 -> {
+                                val currentThemeMode by container.userPreferences.themeMode.collectAsStateWithLifecycle(
+                                    initialValue = ThemeMode.CRIMSON_MIST
+                                )
+                                val onboardAppLock by container.userPreferences.appLockEnabled.collectAsStateWithLifecycle(
+                                    initialValue = false
+                                )
+                                val onboardLiveMode by container.userPreferences.liveProgressDisplayMode.collectAsStateWithLifecycle(
+                                    initialValue = LiveProgressDisplayMode.OFF
+                                )
+                                val onboardAutoRinger by container.userPreferences.autoClassRingerEnabled.collectAsStateWithLifecycle(
+                                    initialValue = false
+                                )
+                                val onboardAutoRingerMode by container.userPreferences.autoClassRingerMode.collectAsStateWithLifecycle(
+                                    initialValue = AutoClassRingerMode.VIBRATE
+                                )
+                                val onboardClassEndSoundEnabled by container.userPreferences.classEndNotificationEnabled.collectAsStateWithLifecycle(
+                                    initialValue = false
+                                )
+                                val onboardClassEndSoundUri by container.userPreferences.classEndSoundUri.collectAsStateWithLifecycle(
+                                    initialValue = UserPreferences.SOUND_REVECHO_DEFAULT
+                                )
+
+                                Text(
+                                    text = "Personalize Notitia",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text(
+                                    text = "Pick a theme and quick preferences to get started.",
+                                    style = MaterialTheme.typography.bodySmall.copy(color = palette.textSecondary)
+                                )
+
+                                Text(text = "Theme", style = MaterialTheme.typography.titleSmall)
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    ThemeMode.entries.forEach { mode ->
+                                        val (c1, c2) = themeSwatchColors(mode)
+                                        val selected = currentThemeMode == mode
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (selected) palette.primarySoft else palette.surfaceSubtle,
+                                            border = if (selected) BorderStroke(1.5.dp, palette.primary) else null,
+                                            modifier = Modifier.clickable {
+                                                coroutineScope.launch { container.userPreferences.setThemeMode(mode) }
+                                            }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .drawBehind {
+                                                            drawRect(color = c1)
+                                                            val path = Path().apply {
+                                                                moveTo(size.width, 0f)
+                                                                lineTo(size.width, size.height)
+                                                                lineTo(0f, size.height)
+                                                                close()
+                                                            }
+                                                            drawPath(path = path, color = c2)
+                                                        }
+                                                )
+                                                Text(
+                                                    text = mode.label,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = if (selected) palette.primaryText else palette.textPrimary
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Text(text = "Biometric / Password Lock", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = "Lock Notitia with fingerprint, face, PIN, or password.",
+                                            style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
+                                        )
+                                    }
+                                    NotitiaSwitch(
+                                        checked = onboardAppLock,
+                                        onCheckedChange = { want ->
+                                            val act = AppLockHelper.findFragmentActivity(appContext)
+                                            if (want && !AppLockHelper.canAuthenticate(appContext)) {
+                                                InAppNotificationCenter.show("Set up a phone PIN, password, or biometric first")
+                                                return@NotitiaSwitch
+                                            }
+                                            if (act == null) {
+                                                coroutineScope.launch { container.userPreferences.setAppLockEnabled(want) }
+                                                return@NotitiaSwitch
+                                            }
+                                            val host = act as? MainActivity
+                                            AppLockHelper.authenticate(
+                                                activity = act,
+                                                title = if (want) "Enable App Lock" else "Disable App Lock",
+                                                subtitle = "Confirm your identity",
+                                                onStartPrompt = { host?.setExternalAuthInProgress(true) },
+                                                onFinishPrompt = { host?.setExternalAuthInProgress(false) },
+                                                onSuccess = {
+                                                    if (want) host?.markUnlockedFromSettings()
+                                                    coroutineScope.launch { container.userPreferences.setAppLockEnabled(want) }
+                                                },
+                                                onErrorOrCancel = { }
+                                            )
+                                        }
+                                    )
+                                }
+
+                                HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(text = "Live Class Countdown Pill", style = MaterialTheme.typography.titleSmall)
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val pillModes = listOf(
+                                            LiveProgressDisplayMode.OFF,
+                                            LiveProgressDisplayMode.LOCK_SCREEN,
+                                            detectedPhoneBrand.preferredMode
+                                        ).distinct()
+                                        pillModes.forEach { m ->
+                                            MinimalFilterPill(
+                                                label = if (m == detectedPhoneBrand.preferredMode) detectedPhoneBrand.featureLabel else m.label,
+                                                selected = onboardLiveMode == m,
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        container.userPreferences.setLiveProgressDisplayMode(m)
+                                                        LiveProgressNotifier.refreshServiceState(appContext, m)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Text(text = "Auto Vibrate / Silent in Class", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = "Automatically switch during classes and return to sound on breaks.",
+                                            style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
+                                        )
+                                    }
+                                    NotitiaSwitch(
+                                        checked = onboardAutoRinger,
+                                        onCheckedChange = { enabled ->
+                                            coroutineScope.launch {
+                                                container.userPreferences.setAutoClassRingerEnabled(enabled)
+                                                ClassRingerScheduler.syncAndScheduleNext(appContext)
+                                            }
+                                        }
+                                    )
+                                }
+                                if (onboardAutoRinger) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AutoClassRingerMode.entries.forEach { mode ->
+                                            MinimalFilterPill(
+                                                label = mode.label,
+                                                selected = onboardAutoRingerMode == mode,
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        container.userPreferences.setAutoClassRingerMode(mode)
+                                                        ClassRingerScheduler.syncAndScheduleNext(appContext)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Text(text = "Class End Sound", style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = "Play a sound when classes end (no notification).",
+                                            style = MaterialTheme.typography.labelSmall.copy(color = palette.textSecondary)
+                                        )
+                                    }
+                                    NotitiaSwitch(
+                                        checked = onboardClassEndSoundEnabled,
+                                        onCheckedChange = { enabled ->
+                                            coroutineScope.launch {
+                                                container.userPreferences.setClassEndNotificationEnabled(enabled)
+                                                ClassRingerScheduler.syncAndScheduleNext(appContext)
+                                            }
+                                        }
+                                    )
+                                }
+                                if (onboardClassEndSoundEnabled) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(
+                                            "Revecho" to UserPreferences.SOUND_REVECHO_DEFAULT,
+                                            "Reverbercho" to UserPreferences.SOUND_REVERBERCHO_DEFAULT
+                                        ).forEach { (label, uriVal) ->
+                                            MinimalFilterPill(
+                                                label = label,
+                                                selected = onboardClassEndSoundUri == uriVal,
+                                                onClick = {
+                                                    coroutineScope.launch {
+                                                        container.userPreferences.setClassEndSoundUri(uriVal)
+                                                        val uri = SilentModeSoundPlayer.resolveClassEndSoundUri(appContext, uriVal)
+                                                        SilentModeSoundPlayer.previewSoundUri(appContext, uri)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = "You can change these and many other settings anytime in the Settings tab.",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = palette.primaryText)
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    MinimalTextButton(
+                                        text = "Back",
+                                        onClick = { onboardingStep = 1 }
+                                    )
+                                    MinimalButton(
+                                        text = "Next: Permissions",
+                                        onClick = { onboardingStep = 3 },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1121,7 +1454,7 @@ fun NotitiaAppRoot(
                                 ) {
                                     MinimalTextButton(
                                         text = "Back",
-                                        onClick = { onboardingStep = 1 }
+                                        onClick = { onboardingStep = 2 }
                                     )
                                     MinimalButton(
                                         text = "Finish & Open Notitia",
@@ -1147,7 +1480,10 @@ fun NotitiaAppRoot(
 private fun FloatingElasticBottomBar(
     routes: List<NotitiaRoute>,
     selectedIndex: Int,
-    onSelect: (NotitiaRoute) -> Unit
+    onSelect: (NotitiaRoute) -> Unit,
+    externalLiftOffsetDp: Dp? = null,
+    externalLiftNonce: Int = 0,
+    onExternalLiftCleared: () -> Unit = {}
 ) {
     val palette = NotitiaColors.current
     val density = LocalDensity.current
@@ -1199,12 +1535,15 @@ private fun FloatingElasticBottomBar(
     val barHeightDp = with(density) {
         (if (barHeightPx > 0) barHeightPx.toFloat() else 64.dp.toPx()).toDp()
     }
+    val effectiveLiftTargetDp = when {
+        externalLiftOffsetDp != null -> externalLiftOffsetDp
+        barLiftLevel == 1 -> -barHeightDp * 1.45f
+        barLiftLevel == 2 -> -barHeightDp * 2.90f
+        else -> 0.dp
+    }
+    val isAnyLiftActive = barLiftLevel > 0 || externalLiftOffsetDp != null
     val barLiftOffsetY by animateDpAsState(
-        targetValue = when (barLiftLevel) {
-            1 -> -barHeightDp * 1.45f
-            2 -> -barHeightDp * 2.90f
-            else -> 0.dp
-        },
+        targetValue = effectiveLiftTargetDp,
         animationSpec = spring(
             dampingRatio = 0.80f,
             stiffness = Spring.StiffnessMediumLow
@@ -1213,10 +1552,11 @@ private fun FloatingElasticBottomBar(
     )
 
     // Automatically fall back down after 1 second of inactivity while lifted
-    LaunchedEffect(barLiftLevel, isPointerInteracting, activityNonce) {
-        if (barLiftLevel > 0 && !isPointerInteracting) {
+    LaunchedEffect(isAnyLiftActive, isPointerInteracting, activityNonce, externalLiftNonce) {
+        if (isAnyLiftActive && !isPointerInteracting) {
             delay(1000L)
             barLiftLevel = 0
+            onExternalLiftCleared()
         }
     }
 
@@ -1302,8 +1642,9 @@ private fun FloatingElasticBottomBar(
                                     horizStartTime = ch.uptimeMillis
                                     ch.consume()
                                     continue
-                                } else if (barLiftLevel > 0 && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
+                                } else if (isAnyLiftActive && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
                                     barLiftLevel = 0
+                                    onExternalLiftCleared()
                                     liftHandledInGesture = true
                                     ch.consume()
                                     break
@@ -1446,7 +1787,7 @@ private fun FloatingElasticBottomBar(
                                         indication = null,
                                         onClick = {
                                             onSelect(dest)
-                                            if (barLiftLevel > 0) {
+                                            if (isAnyLiftActive) {
                                                 activityNonce++
                                             }
                                         }

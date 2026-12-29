@@ -53,9 +53,13 @@ import com.notitia.app.service.ListenerHealthTracker
 import com.notitia.app.service.WhatsAppListenerService
 import com.notitia.app.ui.components.MinimalButton
 import com.notitia.app.ui.navigation.NotitiaAppRoot
+import androidx.compose.runtime.CompositionLocalProvider
+import com.notitia.app.data.preferences.TimeFormatMode
+import com.notitia.app.ui.theme.LocalUse24HourTime
 import com.notitia.app.ui.theme.NotitiaColors
 import com.notitia.app.ui.theme.NotitiaTheme
 import com.notitia.app.ui.theme.ThemeMode
+import com.notitia.app.ui.theme.TimeFormatHelper
 
 class MainActivity : FragmentActivity() {
 
@@ -108,6 +112,12 @@ class MainActivity : FragmentActivity() {
             val appLockEnabled by appContainer.userPreferences.appLockEnabled.collectAsStateWithLifecycle(
                 initialValue = null
             )
+            val timeFormatMode by appContainer.userPreferences.timeFormatMode.collectAsStateWithLifecycle(
+                initialValue = TimeFormatMode.SYSTEM
+            )
+            val use24Hour = remember(timeFormatMode) {
+                TimeFormatHelper.resolveUse24Hour(this@MainActivity, timeFormatMode)
+            }
 
             // Smooth full-app fade out -> swap Pixel Art / Standard -> fade in
             // without recreating the NavHost or losing the current screen/scroll position.
@@ -122,6 +132,7 @@ class MainActivity : FragmentActivity() {
             }
 
             NotitiaTheme(themeMode = themeMode, pixelArtMode = renderedPixelMode) {
+                CompositionLocalProvider(LocalUse24HourTime provides use24Hour) {
                 val palette = NotitiaColors.current
                 Box(
                     modifier = Modifier
@@ -173,6 +184,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }

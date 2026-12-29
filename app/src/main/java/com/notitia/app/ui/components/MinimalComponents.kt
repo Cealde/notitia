@@ -56,15 +56,20 @@ fun Modifier.horizontalSwipeNavigation(
     screenHeightPx: Int = 0,
     bottomExcludePx: Int = 0,
     splitFraction: Float = 0.5f,
+    itemCount: Int = 0,
+    currentIndex: Int = 0,
+    onDragSelectIndex: ((Int) -> Unit)? = null,
     onSwipeLeft: () -> Unit,
     onSwipeRight: () -> Unit
 ): Modifier = composed {
     val touchSlopPx = with(LocalDensity.current) { 16.dp.toPx() }
     val swipeThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    val flickConfirmPx = with(LocalDensity.current) { 18.dp.toPx() }
+    val barInnerPadPx = with(LocalDensity.current) { 24.dp.toPx() }
     val minSubpageBandPx = with(LocalDensity.current) { 104.dp.toPx() }
     val subpageBarCushionPx = with(LocalDensity.current) { 14.dp.toPx() }
 
-    pointerInput(*keys, splitAtHalfHeight, screenHeightPx, bottomExcludePx, splitFraction) {
+    pointerInput(*keys, splitAtHalfHeight, screenHeightPx, bottomExcludePx, splitFraction, itemCount, currentIndex) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (splitAtHalfHeight && screenHeightPx > 0) {
@@ -82,11 +87,25 @@ fun Modifier.horizontalSwipeNavigation(
             }
 
             val pointerId = down.id
+            val downTime = down.uptimeMillis
+            val dragStartIndex = currentIndex
+            var horizAnchorX = down.position.x
+            var horizStartTime = downTime
             var totalDx = 0f
             var totalDy = 0f
             var claimingHorizontal = false
             var triggered = false
+            var freeDragActive = false
+            var lastDispatchedIndex = dragStartIndex
             val useInitialPass = splitAtHalfHeight && screenHeightPx > 0
+            val supportsLongDrag = onDragSelectIndex != null && itemCount > 1
+
+            val usableWidthPx = (size.width.toFloat() - barInnerPadPx)
+                .coerceAtLeast(size.width.toFloat() * 0.6f)
+            val tabWidthPx = (usableWidthPx / itemCount.coerceAtLeast(1)).coerceAtLeast(1f)
+            // Same sensitivity as the bottom nav bar: ~40% width sweeps across all sub-pages
+            val halfBarPx = (usableWidthPx * 0.40f).coerceAtLeast(tabWidthPx)
+            val pixelsPerTab = (halfBarPx / (itemCount - 1).coerceAtLeast(1)).coerceAtLeast(1f)
 
             while (true) {
                 if (claimingHorizontal) {
@@ -95,11 +114,36 @@ fun Modifier.horizontalSwipeNavigation(
                     val delta = ch.position - ch.previousPosition
                     totalDx += delta.x
                     ch.consume()
-                    if (!triggered && abs(totalDx) >= swipeThresholdPx) {
-                        triggered = true
-                        if (totalDx < 0f) onSwipeLeft() else onSwipeRight()
+
+                    if (supportsLongDrag) {
+                        val dxHoriz = ch.position.x - horizAnchorX
+                        val elapsed = ch.uptimeMillis - horizStartTime
+                        if (!freeDragActive && (elapsed >= 140L || kotlin.math.abs(dxHoriz) >= tabWidthPx * 0.85f)) {
+                            freeDragActive = true
+                        }
+                        if (freeDragActive) {
+                            val rawDelta = -dxHoriz / pixelsPerTab
+                            val targetIdx = (dragStartIndex + rawDelta)
+                                .let { kotlin.math.round(it).toInt() }
+                                .coerceIn(0, itemCount - 1)
+                            if (targetIdx != lastDispatchedIndex) {
+                                lastDispatchedIndex = targetIdx
+                                onDragSelectIndex!!.invoke(targetIdx)
+                            }
+                        }
+                        if (!ch.pressed) {
+                            if (!freeDragActive && kotlin.math.abs(dxHoriz) >= flickConfirmPx) {
+                                if (dxHoriz < 0f) onSwipeLeft() else onSwipeRight()
+                            }
+                            break
+                        }
+                    } else {
+                        if (!triggered && kotlin.math.abs(totalDx) >= swipeThresholdPx) {
+                            triggered = true
+                            if (totalDx < 0f) onSwipeLeft() else onSwipeRight()
+                        }
+                        if (!ch.pressed) break
                     }
-                    if (!ch.pressed) break
                     continue
                 }
 
@@ -109,7 +153,6 @@ fun Modifier.horizontalSwipeNavigation(
                 if (!ch.pressed) break
 
                 if (ch.isConsumed) {
-                    // Child scrollable or SwipeToDismissBox claimed this gesture
                     totalDx = 0f
                     totalDy = 0f
                 } else {
@@ -117,15 +160,16 @@ fun Modifier.horizontalSwipeNavigation(
                     totalDx += delta.x
                     totalDy += delta.y
 
-                    if (abs(totalDx) > touchSlopPx && abs(totalDx) > abs(totalDy) * 1.25f) {
+                    if (kotlin.math.abs(totalDx) > touchSlopPx && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.25f) {
                         claimingHorizontal = true
+                        horizAnchorX = ch.position.x
+                        horizStartTime = ch.uptimeMillis
                         ch.consume()
-                        if (!triggered && abs(totalDx) >= swipeThresholdPx) {
+                        if (!supportsLongDrag && !triggered && kotlin.math.abs(totalDx) >= swipeThresholdPx) {
                             triggered = true
                             if (totalDx < 0f) onSwipeLeft() else onSwipeRight()
                         }
-                    } else if (abs(totalDy) > touchSlopPx && abs(totalDy) > abs(totalDx) * 1.25f) {
-                        // Clearly vertical scroll — stop watching this gesture
+                    } else if (kotlin.math.abs(totalDy) > touchSlopPx && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.25f) {
                         break
                     }
                 }

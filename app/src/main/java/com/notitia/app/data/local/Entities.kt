@@ -81,6 +81,7 @@ data class TodoItemEntity(
     val reminderNotified: Boolean = false,
     val emergencyNotified: Boolean = false,
     val isDone: Boolean = false,
+    val completedAtMillis: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val batchId: String = "B",
     val expiresAtMillis: Long? = null,

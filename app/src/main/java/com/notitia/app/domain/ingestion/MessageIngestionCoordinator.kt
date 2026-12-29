@@ -345,7 +345,7 @@ class MessageIngestionCoordinator(
     }
 
     suspend fun setTodoDone(todoId: Long, isDone: Boolean) {
-        todoDao.setDone(todoId, isDone)
+        todoDao.setDone(todoId, isDone, if (isDone) System.currentTimeMillis() else null)
         if (isDone) {
             reminderScheduler.cancelReminder(todoId)
         } else {

@@ -13,6 +13,7 @@ import com.notitia.app.data.preferences.CseBatch
 import com.notitia.app.data.preferences.DetectedPhoneBrand
 import com.notitia.app.data.preferences.FeedSwipeDefault
 import com.notitia.app.data.preferences.LiveProgressDisplayMode
+import com.notitia.app.data.preferences.TimeFormatMode
 import com.notitia.app.data.preferences.UserPreferences
 import com.notitia.app.data.preferences.VibrationStyle
 import com.notitia.app.data.timetable.TimetableRepository
@@ -112,6 +113,9 @@ class GroupsSettingsViewModel(
 
     val feedSwipeDefault: StateFlow<FeedSwipeDefault> = userPreferences.feedSwipeDefault
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedSwipeDefault.CATEGORY)
+
+    val timeFormatMode: StateFlow<TimeFormatMode> = userPreferences.timeFormatMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimeFormatMode.SYSTEM)
 
     val timetableSlots: StateFlow<List<TimetableSlotEntity>> = timetableRepository.slotsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -460,6 +464,13 @@ class GroupsSettingsViewModel(
         viewModelScope.launch {
             userPreferences.setFeedSwipeDefault(mode)
             showBanner("Feed default swipe set to ${mode.label}")
+        }
+    }
+
+    fun setTimeFormatMode(mode: TimeFormatMode) {
+        viewModelScope.launch {
+            userPreferences.setTimeFormatMode(mode)
+            showBanner("Time format set to ${mode.label}")
         }
     }
 

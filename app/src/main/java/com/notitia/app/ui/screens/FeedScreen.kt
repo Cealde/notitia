@@ -91,7 +91,9 @@ import com.notitia.app.domain.timetable.RoomExtractor
 import com.notitia.app.domain.timetable.SubjectMatcher
 import com.notitia.app.ui.components.SectionHeader
 import com.notitia.app.ui.components.horizontalSwipeNavigation
+import com.notitia.app.ui.theme.LocalUse24HourTime
 import com.notitia.app.ui.theme.NotitiaColors
+import com.notitia.app.ui.theme.TimeFormatHelper
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -191,6 +193,27 @@ fun FeedScreen(
                 screenHeightPx = rootHeightPx,
                 bottomExcludePx = bottomControlsHeightPx,
                 splitFraction = 0.52f,
+                itemCount = if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
+                    filters.size
+                } else {
+                    state.enabledGroups.size + 1
+                },
+                currentIndex = if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
+                    filters.indexOf(state.selectedCategoryFilter).coerceAtLeast(0)
+                } else {
+                    val groupKeys: List<String?> = listOf(null) + state.enabledGroups.map { it.groupName }
+                    groupKeys.indexOf(state.selectedGroup).coerceAtLeast(0)
+                },
+                onDragSelectIndex = { idx ->
+                    if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
+                        filters.getOrNull(idx)?.let { viewModel.selectCategoryFilter(it) }
+                    } else {
+                        val groupKeys: List<String?> = listOf(null) + state.enabledGroups.map { it.groupName }
+                        if (idx in groupKeys.indices) {
+                            viewModel.selectGroup(groupKeys[idx])
+                        }
+                    }
+                },
                 onSwipeLeft = {
                     if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
                         val idx = filters.indexOf(state.selectedCategoryFilter)
@@ -413,7 +436,7 @@ fun FeedScreen(
                 .onSizeChanged {
                     if (bottomControlsHeightPx == 0) bottomControlsHeightPx = it.height
                 },
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (state.enabledGroups.isNotEmpty()) {
                 Row(
@@ -421,7 +444,7 @@ fun FeedScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
                         .background(groupsStripBg, RoundedCornerShape(16.dp))
-                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = 8.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -462,7 +485,7 @@ fun FeedScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .background(categoryStripBg, RoundedCornerShape(16.dp))
-                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 8.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -558,10 +581,9 @@ private fun FeedMessageCard(
     }
     var isExpanded by remember(message.id) { mutableStateOf(false) }
     var hasOverflow by remember(message.id) { mutableStateOf(false) }
-    val timeFormatted = remember(message.timestamp) {
-        DateTimeFormatter.ofPattern("d MMM, h:mm a")
-            .withZone(ZoneId.systemDefault())
-            .format(Instant.ofEpochMilli(message.timestamp))
+    val use24Hour = LocalUse24HourTime.current
+    val timeFormatted = remember(message.timestamp, use24Hour) {
+        TimeFormatHelper.formatDueDate(message.timestamp, use24Hour)
     }
 
     NotitiaCard(

@@ -34,6 +34,7 @@ enum class TasksTab(val label: String) {
     IMPORTANT_TO_YOU("Important to You"),
     ASSIGNMENTS("Assignments"),
     TESTS("Tests"),
+    DONE("Done"),
     CANCELLED("Cancelled"),
     TEACHER_ALERTS("Teacher Alerts")
 }
@@ -43,12 +44,14 @@ data class TasksUiState(
     val visibleTabs: List<TasksTab> = listOf(
         TasksTab.ASSIGNMENTS,
         TasksTab.TESTS,
+        TasksTab.DONE,
         TasksTab.CANCELLED,
         TasksTab.TEACHER_ALERTS
     ),
     val items: List<TodoItemEntity> = emptyList(),
     val assignmentCount: Int = 0,
     val testsCount: Int = 0,
+    val doneCount: Int = 0,
     val importantCount: Int = 0,
     val totalAssignmentCount: Int = 0,
     val completedAssignmentCount: Int = 0,
@@ -57,6 +60,7 @@ data class TasksUiState(
     val emergencyAlertEnabled: Boolean = false,
     val selectedElective: ElectiveOption? = null,
     val undoGeneration: Int = 0,
+    val slidingOutIds: Set<Long> = emptySet(),
     val messagesById: Map<Long, MessageEntity> = emptyMap()
 ) {
     val completionFraction: Float
@@ -79,8 +83,17 @@ class TasksViewModel(
     private val selectedTab = MutableStateFlow(TasksTab.ASSIGNMENTS)
     private val undoGeneration = MutableStateFlow(0)
     private val optimisticDoneMap = MutableStateFlow<Map<Long, Boolean>>(emptyMap())
+    private val slidingOutIds = MutableStateFlow<Set<Long>>(emptySet())
     private val pendingDoneJobs = mutableMapOf<Long, Job>()
     private var lastDeletedTodo: TodoItemEntity? = null
+
+    init {
+        viewModelScope.launch {
+            runCatching {
+                todoDao.deleteOldDoneTodos(System.currentTimeMillis() - DONE_DECAY_MILLIS)
+            }
+        }
+    }
 
     private val expiryTicker = flow {
         while (true) {
@@ -99,6 +112,8 @@ class TasksViewModel(
         TasksBasePrefs(leadHours, emergencyEnabled, ElectiveCatalog.findById(electiveId), batch, gen)
     }.combine(optimisticDoneMap) { base, doneMap ->
         TasksControlState(base.leadHours, base.emergencyEnabled, base.elective, base.batch, base.undoGen, doneMap)
+    }.combine(slidingOutIds) { ctrl, sliding ->
+        ctrl.copy(slidingOut = sliding)
     }
 
     val uiState: StateFlow<TasksUiState> = combine(
@@ -109,13 +124,16 @@ class TasksViewModel(
         expiryTicker
     ) { todosRaw, messagesRaw, tab, ctrl, tickNowMillis ->
         val nowMillis = maxOf(System.currentTimeMillis(), tickNowMillis)
+        val decayCutoff = nowMillis - DONE_DECAY_MILLIS
         val todos = todosRaw.filter {
-            it.batchId == ctrl.batch.id && (it.expiresAtMillis == null || it.expiresAtMillis > nowMillis)
+            it.batchId == ctrl.batch.id &&
+                (it.expiresAtMillis == null || it.expiresAtMillis > nowMillis) &&
+                (!it.isDone || it.completedAtMillis == null || it.completedAtMillis > decayCutoff)
         }
         val messages = messagesRaw.filter { it.batchId == ctrl.batch.id }
         val committedDoneById = todos.associate { it.id to it.isDone }
 
-        // Keep current list order for 2 seconds while reflecting optimistic checked state
+        // Keep item in place during the brief green check + slide-right animation before moving to Done tab
         val withOptimistic = todos.map { item ->
             val overrideDone = ctrl.optimisticDone[item.id]
             if (overrideDone != null) item.copy(isDone = overrideDone) else item
@@ -130,34 +148,53 @@ class TasksViewModel(
         val visibleTabs = buildVisibleTabs(showImportantTab)
         val activeTab = if (tab in visibleTabs) tab else TasksTab.ASSIGNMENTS
 
-        val testsItems = withOptimistic.filter { isTestTodo(it) }
-        val assignmentItems = withOptimistic.filter {
+        val allTests = withOptimistic.filter { isTestTodo(it) }
+        val allAssignments = withOptimistic.filter {
             it.category == MessageCategory.ASSIGNMENT && !isTestTodo(it)
         }
+        val activeAssignments = allAssignments.filter { item ->
+            val committedDone = committedDoneById[item.id] ?: item.isDone
+            !committedDone || item.id in ctrl.optimisticDone
+        }
+        val activeTests = allTests.filter { item ->
+            val committedDone = committedDoneById[item.id] ?: item.isDone
+            !committedDone || item.id in ctrl.optimisticDone
+        }
+        val doneItems = withOptimistic
+            .filter {
+                (it.category == MessageCategory.ASSIGNMENT || it.category == MessageCategory.TEST_EXAM) &&
+                    (committedDoneById[it.id] ?: it.isDone) &&
+                    it.id !in ctrl.optimisticDone
+            }
+            .sortedByDescending { it.completedAtMillis ?: it.createdAt }
+
         val filtered = when (activeTab) {
             TasksTab.IMPORTANT_TO_YOU -> importantItems
-            TasksTab.ASSIGNMENTS -> sortAssignmentsForDisplay(assignmentItems, committedDoneById, nowMillis)
-            TasksTab.TESTS -> sortAssignmentsForDisplay(testsItems, committedDoneById, nowMillis)
+            TasksTab.ASSIGNMENTS -> sortAssignmentsForDisplay(activeAssignments, committedDoneById, nowMillis)
+            TasksTab.TESTS -> sortAssignmentsForDisplay(activeTests, committedDoneById, nowMillis)
+            TasksTab.DONE -> doneItems
             TasksTab.CANCELLED -> withOptimistic.filter { it.category == MessageCategory.CLASS_CANCELLED }.sortedByDescending { it.createdAt }
             TasksTab.TEACHER_ALERTS -> withOptimistic.filter { it.category == MessageCategory.TEACHER_ALERT }.sortedByDescending { it.createdAt }
         }
 
-        val completedAssignments = assignmentItems.count { it.isDone }
-        val pendingAssignments = assignmentItems.size - completedAssignments
+        val completedAssignments = allAssignments.count { it.isDone }
+        val pendingAssignments = allAssignments.size - completedAssignments
         TasksUiState(
             selectedTab = activeTab,
             visibleTabs = visibleTabs,
             items = filtered,
             assignmentCount = pendingAssignments,
-            testsCount = testsItems.count { !it.isDone },
+            testsCount = allTests.count { !it.isDone },
+            doneCount = doneItems.size,
             importantCount = importantItems.size,
-            totalAssignmentCount = assignmentItems.size,
+            totalAssignmentCount = allAssignments.size,
             completedAssignmentCount = completedAssignments,
             cancelledCount = withOptimistic.count { it.category == MessageCategory.CLASS_CANCELLED },
             reminderLeadHours = ctrl.leadHours,
             emergencyAlertEnabled = ctrl.emergencyEnabled,
             selectedElective = ctrl.elective,
             undoGeneration = ctrl.undoGen,
+            slidingOutIds = ctrl.slidingOut,
             messagesById = messages.associateBy { it.id }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState())
@@ -176,7 +213,8 @@ class TasksViewModel(
         val elective: ElectiveOption?,
         val batch: CseBatch,
         val undoGen: Int,
-        val optimisticDone: Map<Long, Boolean>
+        val optimisticDone: Map<Long, Boolean>,
+        val slidingOut: Set<Long> = emptySet()
     )
 
     fun selectTab(tab: TasksTab) {
@@ -187,6 +225,7 @@ class TasksViewModel(
         val target = when (rawTab?.uppercase()) {
             "ASSIGNMENTS" -> TasksTab.ASSIGNMENTS
             "TESTS" -> TasksTab.TESTS
+            "DONE" -> TasksTab.DONE
             "CANCELLED" -> TasksTab.CANCELLED
             "TEACHER_ALERTS" -> TasksTab.TEACHER_ALERTS
             "IMPORTANT_TO_YOU" -> if (TasksTab.IMPORTANT_TO_YOU in uiState.value.visibleTabs) {
@@ -201,14 +240,29 @@ class TasksViewModel(
 
     fun toggleDone(todo: TodoItemEntity) {
         if (todo.category != MessageCategory.ASSIGNMENT && todo.category != MessageCategory.TEST_EXAM) return
-        val targetDone = !todo.isDone
-        optimisticDoneMap.update { it + (todo.id to targetDone) }
+        val currentlyDone = optimisticDoneMap.value[todo.id] ?: todo.isDone
+        val targetDone = !currentlyDone
         pendingDoneJobs[todo.id]?.cancel()
-        pendingDoneJobs[todo.id] = viewModelScope.launch {
-            delay(2_000L)
-            coordinator.setTodoDone(todo.id, targetDone)
+        if (targetDone) {
+            // Show green completion animation briefly, then slide right into the Done tab
+            optimisticDoneMap.update { it + (todo.id to true) }
+            pendingDoneJobs[todo.id] = viewModelScope.launch {
+                delay(650L)
+                slidingOutIds.update { it + todo.id }
+                delay(300L)
+                coordinator.setTodoDone(todo.id, true)
+                optimisticDoneMap.update { it - todo.id }
+                slidingOutIds.update { it - todo.id }
+                pendingDoneJobs.remove(todo.id)
+            }
+        } else {
+            // Restore immediately from Done back to Assignments/Tests
+            slidingOutIds.update { it - todo.id }
             optimisticDoneMap.update { it - todo.id }
-            pendingDoneJobs.remove(todo.id)
+            viewModelScope.launch {
+                coordinator.setTodoDone(todo.id, false)
+                pendingDoneJobs.remove(todo.id)
+            }
         }
     }
 
@@ -308,6 +362,9 @@ class TasksViewModel(
     }
 
     companion object {
+        const val DONE_DECAY_DAYS = 15L
+        const val DONE_DECAY_MILLIS = DONE_DECAY_DAYS * 24L * 60L * 60L * 1000L
+
         private val testAssessmentRegex = Regex(
             """\b(?:quiz(?:zes)?|viva(?:\s+voce)?|interim|mid-?(?:term|sem)|end-?\s*sem|test|exam(?:ination)?)\b""",
             RegexOption.IGNORE_CASE
@@ -331,6 +388,7 @@ class TasksViewModel(
             val base = listOf(
                 TasksTab.ASSIGNMENTS,
                 TasksTab.TESTS,
+                TasksTab.DONE,
                 TasksTab.CANCELLED,
                 TasksTab.TEACHER_ALERTS
             )

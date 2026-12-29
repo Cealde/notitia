@@ -56,16 +56,15 @@ object SilentModeSoundPlayer {
 
     fun resolveClassEndSoundUri(context: Context, selection: String): Uri? {
         return when {
-            selection.isBlank() || selection == UserPreferences.SOUND_REVECHO_DEFAULT -> {
+            selection.isBlank() ||
+                selection == UserPreferences.SOUND_REVECHO_DEFAULT ||
+                selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
                 // Explicitly reference R.raw.revecho so R8 resource shrinking never removes it
                 rawResourceUri(context, R.raw.revecho, "revecho")
             }
             selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> {
                 // Explicitly reference R.raw.reverbercho so R8 resource shrinking never removes it
                 rawResourceUri(context, R.raw.reverbercho, "reverbercho")
-            }
-            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
-                rawResourceUri(context, R.raw.class_end_chime, "class_end_chime")
             }
             selection == UserPreferences.SOUND_NONE -> null
             else -> runCatching { Uri.parse(selection) }.getOrNull()
@@ -74,9 +73,10 @@ object SilentModeSoundPlayer {
 
     fun resolveClassEndSoundLabel(selection: String, availableSounds: List<DeviceSoundOption>): String {
         return when {
-            selection.isBlank() || selection == UserPreferences.SOUND_REVECHO_DEFAULT -> "Revecho (Default)"
+            selection.isBlank() ||
+                selection == UserPreferences.SOUND_REVECHO_DEFAULT ||
+                selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> "Revecho (Default)"
             selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> "Reverbercho"
-            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> "Class End Chime"
             selection == UserPreferences.SOUND_NONE -> "None"
             else -> availableSounds.firstOrNull { it.uriString == selection }?.title
                 ?: "Custom Phone Sound"
@@ -88,11 +88,9 @@ object SilentModeSoundPlayer {
             selection.isBlank() || selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> {
                 rawResourceUri(context, R.raw.reverbercho, "reverbercho")
             }
-            selection == UserPreferences.SOUND_REVECHO_DEFAULT -> {
+            selection == UserPreferences.SOUND_REVECHO_DEFAULT ||
+                selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
                 rawResourceUri(context, R.raw.revecho, "revecho")
-            }
-            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> {
-                rawResourceUri(context, R.raw.class_end_chime, "class_end_chime")
             }
             selection == UserPreferences.SOUND_NONE -> null
             else -> runCatching { Uri.parse(selection) }.getOrNull()
@@ -102,8 +100,8 @@ object SilentModeSoundPlayer {
     fun resolveFinalClassEndSoundLabel(selection: String, availableSounds: List<DeviceSoundOption>): String {
         return when {
             selection.isBlank() || selection == UserPreferences.SOUND_REVERBERCHO_DEFAULT -> "Reverbercho (Default)"
-            selection == UserPreferences.SOUND_REVECHO_DEFAULT -> "Revecho"
-            selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> "Class End Chime"
+            selection == UserPreferences.SOUND_REVECHO_DEFAULT ||
+                selection == UserPreferences.SOUND_CLASS_END_DEFAULT -> "Revecho"
             selection == UserPreferences.SOUND_NONE -> "None"
             else -> availableSounds.firstOrNull { it.uriString == selection }?.title
                 ?: "Custom Phone Sound"
@@ -115,7 +113,6 @@ object SilentModeSoundPlayer {
         return buildList {
             add(DeviceSoundOption("Revecho (Default)", UserPreferences.SOUND_REVECHO_DEFAULT))
             add(DeviceSoundOption("Reverbercho", UserPreferences.SOUND_REVERBERCHO_DEFAULT))
-            add(DeviceSoundOption("Class End Chime", UserPreferences.SOUND_CLASS_END_DEFAULT))
             addAll(base)
         }
     }
@@ -125,7 +122,6 @@ object SilentModeSoundPlayer {
         return buildList {
             add(DeviceSoundOption("Reverbercho (Default)", UserPreferences.SOUND_REVERBERCHO_DEFAULT))
             add(DeviceSoundOption("Revecho", UserPreferences.SOUND_REVECHO_DEFAULT))
-            add(DeviceSoundOption("Class End Chime", UserPreferences.SOUND_CLASS_END_DEFAULT))
             addAll(base)
         }
     }
@@ -375,6 +371,14 @@ object SilentModeSoundPlayer {
                     VibrationEffect.createWaveform(timings, intArrayOf(0, 220, 0, 235, 0, 255), -1)
                 } else {
                     VibrationEffect.createWaveform(timings, -1)
+                }
+            }
+            VibrationStyle.CLICK_DRAG -> {
+                val timings = longArrayOf(0L, 42L, 125L, 140L, 200L, 180L)
+                if (hasAmplitude) {
+                    VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 140, 215, 255), -1)
+                } else {
+                    VibrationEffect.createWaveform(longArrayOf(0L, 45L, 125L, 480L), -1)
                 }
             }
             VibrationStyle.LONG_DRAG -> {

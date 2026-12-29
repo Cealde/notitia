@@ -24,8 +24,15 @@ enum class VibrationStyle(val label: String, val description: String) {
     SHORT_TAP("Single Tap", "One quick tap"),
     TIP_TAP("Tip-Tap", "2 quick vibrations"),
     THREE_TAP("3 Tap", "3 quick small taps"),
+    CLICK_DRAG("Click Drag", "One click, brief pause, then a drag"),
     LONG_DRAG("Long Drag", "1 long sustained buzz"),
     STRONG_PULSE("Triple Pulse", "Three strong pulses")
+}
+
+enum class TimeFormatMode(val label: String) {
+    SYSTEM("Phone Default"),
+    TWELVE_HOUR("12h (AM/PM)"),
+    TWENTY_FOUR_HOUR("24h")
 }
 
 enum class AutoClassRingerMode(val label: String) {
@@ -171,6 +178,7 @@ class UserPreferences(context: Context) {
         val EMERGENCY_SOUND_IN_SILENT_ENABLED = booleanPreferencesKey("emergency_sound_in_silent_enabled")
         val TIMETABLE_SOUND_IN_SILENT_ENABLED = booleanPreferencesKey("timetable_sound_in_silent_enabled")
         val FEED_SWIPE_DEFAULT = stringPreferencesKey("feed_swipe_default")
+        val TIME_FORMAT_MODE = stringPreferencesKey("time_format_mode")
         val SELECTED_BATCH = stringPreferencesKey("selected_batch")
         val HAS_CHOSEN_BATCH = booleanPreferencesKey("has_chosen_batch")
         val USER_ROLL_NUMBER = intPreferencesKey("user_roll_number")
@@ -350,6 +358,12 @@ class UserPreferences(context: Context) {
             .getOrDefault(FeedSwipeDefault.CATEGORY)
     }
 
+    val timeFormatMode: Flow<TimeFormatMode> = appContext.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.TIME_FORMAT_MODE]
+        runCatching { TimeFormatMode.valueOf(raw ?: TimeFormatMode.SYSTEM.name) }
+            .getOrDefault(TimeFormatMode.SYSTEM)
+    }
+
     suspend fun setTimetableInitialized(metadataJson: String) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.TIMETABLE_METADATA_JSON] = metadataJson
@@ -484,6 +498,12 @@ class UserPreferences(context: Context) {
     suspend fun setFeedSwipeDefault(mode: FeedSwipeDefault) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.FEED_SWIPE_DEFAULT] = mode.name
+        }
+    }
+
+    suspend fun setTimeFormatMode(mode: TimeFormatMode) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.TIME_FORMAT_MODE] = mode.name
         }
     }
 

@@ -114,7 +114,9 @@ import com.notitia.app.ui.components.MinimalTextButton
 import com.notitia.app.ui.components.MinimalTonalButton
 import com.notitia.app.ui.components.SectionHeader
 import com.notitia.app.ui.components.horizontalSwipeNavigation
+import com.notitia.app.ui.theme.LocalUse24HourTime
 import com.notitia.app.ui.theme.NotitiaColors
+import com.notitia.app.ui.theme.TimeFormatHelper
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -170,6 +172,11 @@ fun TasksScreen(
                 screenHeightPx = rootHeightPx,
                 bottomExcludePx = bottomControlsHeightPx,
                 splitFraction = 0.52f,
+                itemCount = tabs.size,
+                currentIndex = tabs.indexOf(state.selectedTab).coerceAtLeast(0),
+                onDragSelectIndex = { idx ->
+                    tabs.getOrNull(idx)?.let { viewModel.selectTab(it) }
+                },
                 onSwipeLeft = {
                     val idx = tabs.indexOf(state.selectedTab)
                     if (idx >= 0 && idx < tabs.lastIndex) {
@@ -186,8 +193,9 @@ fun TasksScreen(
     ) {
         val headerSubtitle = when (state.selectedTab) {
             TasksTab.IMPORTANT_TO_YOU -> "Priority roll-number, name, & @tag alerts (9 AM – 5 PM)"
-            TasksTab.ASSIGNMENTS -> "${state.assignmentCount} pending · tick Done once completed to clear reminders"
+            TasksTab.ASSIGNMENTS -> "${state.assignmentCount} pending · tick Done to move it to Done"
             TasksTab.TESTS -> "${state.testsCount} active · quizzes, vivas, interims, & exams"
+            TasksTab.DONE -> "${state.doneCount} completed · cleared automatically after 15 days"
             TasksTab.CANCELLED -> "Class cancellation alerts · swipe or tap Dismiss to clear"
             TasksTab.TEACHER_ALERTS -> "Roll-number & teacher visit alerts · auto-clear 1h after scheduled time"
         }
@@ -272,6 +280,7 @@ fun TasksScreen(
                         TasksTab.IMPORTANT_TO_YOU -> "Nothing urgent right now" to "Roll-targeted, name, or @tag alerts during 9 AM – 5 PM will appear here."
                         TasksTab.ASSIGNMENTS -> "No assignments yet" to "Any assignments or submissions shared in your groups will appear here."
                         TasksTab.TESTS -> "No tests or interims" to "Upcoming quizzes, vivas, interims, and exams will appear here."
+                        TasksTab.DONE -> "No completed tasks yet" to "Tasks you mark Done slide here and clear automatically after 15 days."
                         TasksTab.CANCELLED -> "No cancelled classes" to "Any cancelled class alerts from your groups will appear here."
                         TasksTab.TEACHER_ALERTS -> "No teacher alerts" to "Roll-number teacher visit alerts will appear here and auto-clear 1 hour after the scheduled time."
                     }
@@ -310,6 +319,18 @@ fun TasksScreen(
                                 1f
                             }
 
+                            val isSlidingOut = item.id in state.slidingOutIds
+                            val slideOutOffset by animateFloatAsState(
+                                targetValue = if (isSlidingOut) 1100f else 0f,
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                label = "todo_slide_right_out"
+                            )
+                            val slideOutAlpha by animateFloatAsState(
+                                targetValue = if (isSlidingOut) 0f else 1f,
+                                animationSpec = tween(durationMillis = 260),
+                                label = "todo_slide_right_alpha"
+                            )
+
                             Box(
                                 modifier = Modifier
                                     .animateItem(
@@ -317,7 +338,10 @@ fun TasksScreen(
                                         fadeOutSpec = null,
                                         placementSpec = tween(340)
                                     )
-                                    .graphicsLayer { alpha = swipeAlpha }
+                                    .graphicsLayer {
+                                        alpha = swipeAlpha * slideOutAlpha
+                                        translationX = slideOutOffset
+                                    }
                             ) {
                                 SwipeToDismissBox(
                                     state = dismissState,
@@ -328,8 +352,10 @@ fun TasksScreen(
                                             item.category == MessageCategory.TEST_EXAM
                                         TodoItemCard(
                                             item = item,
+                                            sourceMessage = sourceMsg,
                                             reminderLeadHours = state.reminderLeadHours,
                                             selectedElective = state.selectedElective,
+                                            isInDoneTab = activeTab == TasksTab.DONE,
                                             onToggleDone = if (isAssignmentTask) {
                                                 {
                                                     if (!SilentModeSoundPlayer.vibrateButtonTap(context)) {
@@ -413,6 +439,8 @@ fun TasksScreen(
                             "${tab.label} (${state.assignmentCount})"
                         tab == TasksTab.TESTS && state.testsCount > 0 ->
                             "${tab.label} (${state.testsCount})"
+                        tab == TasksTab.DONE && state.doneCount > 0 ->
+                            "${tab.label} (${state.doneCount})"
                         else -> tab.label
                     }
                     MinimalFilterPill(
@@ -476,10 +504,9 @@ fun TasksScreen(
                     style = MaterialTheme.typography.titleSmall.copy(color = palette.primaryText)
                 )
                 Spacer(Modifier.height(4.dp))
+                val use24Hour = LocalUse24HourTime.current
                 Text(
-                    text = DateTimeFormatter.ofPattern("EEE, d MMM · h:mm a")
-                        .withZone(ZoneId.systemDefault())
-                        .format(Instant.ofEpochMilli(msgToShow.timestamp)),
+                    text = TimeFormatHelper.formatFullDateTime(msgToShow.timestamp, use24Hour),
                     style = MaterialTheme.typography.labelSmall
                 )
                 Spacer(Modifier.height(10.dp))
@@ -543,8 +570,10 @@ fun TasksScreen(
 @Composable
 fun TodoItemCard(
     item: TodoItemEntity,
+    sourceMessage: MessageEntity? = null,
     reminderLeadHours: Float = 12f,
     selectedElective: ElectiveOption? = null,
+    isInDoneTab: Boolean = false,
     onToggleDone: (() -> Unit)? = null,
     onDismissClick: (() -> Unit)? = null,
     onEditClick: (() -> Unit)? = null,
@@ -552,8 +581,9 @@ fun TodoItemCard(
     onViewMessageClick: (() -> Unit)? = null
 ) {
     val palette = NotitiaColors.current
-    val effectiveLeadHours = item.effectiveLeadHours(reminderLeadHours)
-    val isAssignmentTask = item.category == MessageCategory.ASSIGNMENT
+    val use24Hour = LocalUse24HourTime.current
+    val isAssignmentTask = item.category == MessageCategory.ASSIGNMENT ||
+        item.category == MessageCategory.TEST_EXAM
     val showAsDone = isAssignmentTask && item.isDone
 
     val doneBg = if (palette.isDark) Color(0xFF132219) else palette.successSoft.copy(alpha = 0.65f)
@@ -563,16 +593,34 @@ fun TodoItemCard(
         label = "todo_done_bg"
     )
 
-    val formattedGroup = remember(item.groupName, selectedElective) {
-        formatSubjectNameFirst(item.groupName, selectedElective)
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    val subjectPillLabel = remember(item.title, item.groupName, sourceMessage?.detectedSubjectCode, selectedElective) {
+        val codeFromMsg = sourceMessage?.detectedSubjectCode
+        val codeFromTitle = SubjectMatcher.extractSubjects(item.title).firstOrNull()
+        val codeFromGroup = SubjectMatcher.extractSubjects(item.groupName).firstOrNull()
+        val resolvedCode = codeFromMsg ?: codeFromTitle ?: codeFromGroup
+        when {
+            resolvedCode == "FREE_ELECTIVE" && selectedElective != null -> selectedElective.shortTitle
+            !resolvedCode.isNullOrBlank() -> SubjectMatcher.shortSubjectNames[resolvedCode] ?: resolvedCode
+            else -> formatSubjectNameFirst(item.groupName, selectedElective)
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+    }
+    val sentTimestampMillis = sourceMessage?.timestamp ?: item.createdAt
+    val sentFormatted = remember(sentTimestampMillis, use24Hour) {
+        TimeFormatHelper.formatSentShort(sentTimestampMillis, use24Hour)
     }
     val formattedTitle = remember(item.title, selectedElective) {
         normalizePreservingNewlines(formatSubjectNameFirst(item.title, selectedElective))
     }
     val formattedNotes = remember(item.notes) {
         item.notes?.let { normalizePreservingNewlines(it) }
+    }
+    val doneDaysLeft = remember(item.completedAtMillis, isInDoneTab) {
+        val completedAt = item.completedAtMillis ?: return@remember null
+        if (!isInDoneTab) return@remember null
+        val elapsedDays = ((System.currentTimeMillis() - completedAt).coerceAtLeast(0L)) / (24L * 60L * 60L * 1000L)
+        (TasksViewModel.DONE_DECAY_DAYS - elapsedDays).coerceAtLeast(0L)
     }
 
     var isExpanded by remember(item.id) { mutableStateOf(false) }
@@ -661,32 +709,76 @@ fun TodoItemCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    NotitiaPill(
-                        color = palette.surfaceSubtle,
-                        cornerRadius = 6.dp
+                    // Row 1: Subject pill + sent date/time (dd/MM/yy  xx:xx am/pm or 24h)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = formattedGroup,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall.copy(color = palette.textPrimary),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
+                        NotitiaPill(
+                            color = palette.surfaceSubtle,
+                            cornerRadius = 6.dp,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = subjectPillLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = palette.secondary,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+
+                        NotitiaPill(
+                            color = palette.surfaceSubtle,
+                            cornerRadius = 6.dp
+                        ) {
+                            Text(
+                                text = sentFormatted,
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = palette.textSecondary,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+
+                        if (doneDaysLeft != null) {
+                            NotitiaPill(
+                                color = palette.successSoft,
+                                cornerRadius = 6.dp
+                            ) {
+                                Text(
+                                    text = "${doneDaysLeft}d left",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = palette.success,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
                     }
 
-                    if (item.category == MessageCategory.ASSIGNMENT || item.category == MessageCategory.TEST_EXAM) {
-                        val dueLabel = item.dueAtMillis?.let {
-                            DateTimeFormatter.ofPattern("d MMM, h:mm a")
-                                .withZone(ZoneId.systemDefault())
-                                .format(Instant.ofEpochMilli(it))
-                        } ?: item.dueDateText ?: "Set deadline"
+                    // Row 2: Due date pill flush on the same line as Source and Done / Undo / Dismiss
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (item.category == MessageCategory.ASSIGNMENT || item.category == MessageCategory.TEST_EXAM) {
+                            val dueLabel = item.dueAtMillis?.let {
+                                TimeFormatHelper.formatDueDate(it, use24Hour)
+                            } ?: item.dueDateText ?: "Set deadline"
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
                             NotitiaPill(
                                 color = if (item.category == MessageCategory.TEST_EXAM) {
                                     palette.dangerSoft
@@ -698,6 +790,7 @@ fun TodoItemCard(
                                 cornerRadius = 6.dp,
                                 modifier = Modifier
                                     .weight(1f, fill = false)
+                                    .padding(end = 6.dp)
                                     .then(if (onSetDueClick != null) Modifier.clickable(onClick = onSetDueClick) else Modifier)
                             ) {
                                 Text(
@@ -718,101 +811,83 @@ fun TodoItemCard(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
+                        } else {
+                            NotitiaPill(
+                                color = if (item.category == MessageCategory.CLASS_CANCELLED) palette.dangerSoft else palette.accentSoft,
+                                cornerRadius = 6.dp,
+                                modifier = Modifier.padding(end = 6.dp)
+                            ) {
+                                Text(
+                                    text = when {
+                                        item.category == MessageCategory.TEACHER_ALERT && !item.dueDateText.isNullOrBlank() ->
+                                            "Visit · ${item.dueDateText}"
+                                        item.category == MessageCategory.TEACHER_ALERT -> "Teacher Alert"
+                                        else -> "Alert"
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (item.category == MessageCategory.CLASS_CANCELLED) palette.danger else palette.accentText,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
 
-                            if (item.dueAtMillis != null && !item.isDone && item.category == MessageCategory.ASSIGNMENT) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (onViewMessageClick != null) {
+                                MinimalTextButton(
+                                    text = "Source",
+                                    onClick = onViewMessageClick,
+                                    contentColor = palette.primaryText
+                                )
+                            }
+
+                            if (isAssignmentTask && onToggleDone != null) {
                                 NotitiaPill(
-                                    color = palette.primarySoft,
-                                    cornerRadius = 6.dp
+                                    color = if (item.isDone) palette.successSoft else palette.primarySoft,
+                                    cornerRadius = 8.dp,
+                                    modifier = Modifier.clickable(onClick = onToggleDone)
                                 ) {
                                     Text(
-                                        text = DeadlineReminderScheduler.formatHoursCompact(effectiveLeadHours),
+                                        text = when {
+                                            isInDoneTab -> "Undo"
+                                            item.isDone -> "Done ✓"
+                                            else -> "Done"
+                                        },
                                         maxLines = 1,
                                         softWrap = false,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = palette.primaryText,
-                                            fontWeight = FontWeight.Medium
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = if (item.isDone) palette.success else palette.primaryText,
+                                            fontWeight = FontWeight.SemiBold
                                         ),
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            } else if (onDismissClick != null) {
+                                Surface(
+                                    color = palette.surfaceSubtle,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(onClick = onDismissClick)
+                                ) {
+                                    Text(
+                                        text = "Dismiss",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = palette.textPrimary,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                             }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!isAssignmentTask) {
-                        NotitiaPill(
-                            color = if (item.category == MessageCategory.CLASS_CANCELLED || item.category == MessageCategory.TEST_EXAM) palette.dangerSoft else palette.accentSoft,
-                            cornerRadius = 6.dp
-                        ) {
-                            Text(
-                                text = when {
-                                    item.category == MessageCategory.TEACHER_ALERT && !item.dueDateText.isNullOrBlank() ->
-                                        "Visit · ${item.dueDateText}"
-                                    item.category == MessageCategory.TEACHER_ALERT -> "Teacher Alert"
-                                    item.category == MessageCategory.TEST_EXAM -> "Test / Interim"
-                                    else -> "Alert"
-                                },
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (item.category == MessageCategory.CLASS_CANCELLED || item.category == MessageCategory.TEST_EXAM) palette.danger else palette.accentText,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-
-                    if (onViewMessageClick != null) {
-                        MinimalTextButton(
-                            text = "Source",
-                            onClick = onViewMessageClick,
-                            contentColor = palette.primaryText
-                        )
-                    }
-
-                    if (isAssignmentTask && onToggleDone != null) {
-                        NotitiaPill(
-                            color = if (item.isDone) palette.successSoft else palette.primarySoft,
-                            cornerRadius = 8.dp,
-                            modifier = Modifier.clickable(onClick = onToggleDone)
-                        ) {
-                            Text(
-                                text = if (item.isDone) "Completed" else "Done",
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = if (item.isDone) palette.success else palette.primaryText,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    } else if (onDismissClick != null) {
-                        Surface(
-                            color = palette.surfaceSubtle,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onDismissClick)
-                        ) {
-                            Text(
-                                text = "Dismiss",
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = palette.textPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
                         }
                     }
                 }
@@ -943,10 +1018,9 @@ fun EditTodoDialog(
                 }
 
                 if (todo.category == MessageCategory.ASSIGNMENT) {
+                    val use24Hour = LocalUse24HourTime.current
                     val currentDueDisplay = dueAtMillis?.let {
-                        DateTimeFormatter.ofPattern("d MMM, h:mm a")
-                            .withZone(ZoneId.systemDefault())
-                            .format(Instant.ofEpochMilli(it))
+                        TimeFormatHelper.formatDueDate(it, use24Hour)
                     } ?: dueDateText ?: "No deadline set"
 
                     Row(
@@ -1153,13 +1227,14 @@ fun DeadlinePickerFlow(
             title = { Text("Deadline Time", style = MaterialTheme.typography.titleMedium) },
             text = { TimePicker(state = timeState) },
             confirmButton = {
+                val use24Hour = LocalUse24HourTime.current
                 MinimalButton(
                     text = "Save",
                     onClick = {
                         val date = pickedDate ?: LocalDate.now()
                         val time = LocalTime.of(timeState.hour, timeState.minute)
                         val zdt = ZonedDateTime.of(date, time, ZoneId.systemDefault())
-                        val formatted = zdt.format(DateTimeFormatter.ofPattern("d MMM, h:mm a"))
+                        val formatted = TimeFormatHelper.formatDueDate(zdt.toInstant().toEpochMilli(), use24Hour)
                         onConfirm(zdt.toInstant().toEpochMilli(), formatted)
                     }
                 )

@@ -111,8 +111,11 @@ interface TodoDao {
     @Update
     suspend fun update(todo: TodoItemEntity)
 
-    @Query("UPDATE todo_items SET isDone = :isDone WHERE id = :id")
-    suspend fun setDone(id: Long, isDone: Boolean)
+    @Query("UPDATE todo_items SET isDone = :isDone, completedAtMillis = :completedAtMillis WHERE id = :id")
+    suspend fun setDone(id: Long, isDone: Boolean, completedAtMillis: Long?)
+
+    @Query("DELETE FROM todo_items WHERE isDone = 1 AND completedAtMillis IS NOT NULL AND completedAtMillis <= :cutoffMillis")
+    suspend fun deleteOldDoneTodos(cutoffMillis: Long): Int
 
     @Query("UPDATE todo_items SET reminderNotified = :notified WHERE id = :id")
     suspend fun setReminderNotified(id: Long, notified: Boolean)

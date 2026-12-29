@@ -25,7 +25,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     ACTION_MARK_TODO_DONE -> {
                         val todoId = intent.getLongExtra(DeadlineReminderScheduler.KEY_TODO_ID, -1L)
                         if (todoId > 0L) {
-                            db.todoDao().setDone(todoId, true)
+                            db.todoDao().setDone(todoId, true, System.currentTimeMillis())
                             scheduler.cancelReminder(todoId)
                         }
                     }

@@ -236,6 +236,7 @@ class MissedTestQaAndFullRollTest {
                         TasksTab.IMPORTANT_TO_YOU,
                         TasksTab.ASSIGNMENTS,
                         TasksTab.TESTS,
+                        TasksTab.DONE,
                         TasksTab.CANCELLED,
                         TasksTab.TEACHER_ALERTS
                     ),
@@ -246,6 +247,7 @@ class MissedTestQaAndFullRollTest {
                     listOf(
                         TasksTab.ASSIGNMENTS,
                         TasksTab.TESTS,
+                        TasksTab.DONE,
                         TasksTab.CANCELLED,
                         TasksTab.TEACHER_ALERTS
                     ),

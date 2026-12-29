@@ -534,7 +534,8 @@ class ScreenshotJunkAndImportantStressTest {
             return id
         }
         override suspend fun update(todo: TodoItemEntity) { insert(todo) }
-        override suspend fun setDone(id: Long, isDone: Boolean) {}
+        override suspend fun setDone(id: Long, isDone: Boolean, completedAtMillis: Long?) {}
+        override suspend fun deleteOldDoneTodos(cutoffMillis: Long): Int = 0
         override suspend fun setReminderNotified(id: Long, notified: Boolean) {}
         override suspend fun claimReminderNotification(id: Long): Int = 1
         override suspend fun setEmergencyNotified(id: Long, notified: Boolean) {}

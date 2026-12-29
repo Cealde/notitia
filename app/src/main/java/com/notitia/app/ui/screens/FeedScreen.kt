@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +56,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -116,18 +118,16 @@ fun FeedScreen(
     val filters = FeedCategoryFilter.entries
     val categoryListState = rememberLazyListState()
     val groupListState = rememberLazyListState()
-    val feedListState = rememberLazyListState()
+    val feedListStates = remember { mutableStateMapOf<Pair<FeedCategoryFilter, String?>, LazyListState>() }
+    val activeFeedKey = Pair(state.selectedCategoryFilter, state.selectedGroup)
+    val activeFeedListState = feedListStates.getOrPut(activeFeedKey) { LazyListState() }
     var rootHeightPx by remember { mutableIntStateOf(0) }
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
 
     val doubleTapSlopPx = with(LocalDensity.current) { 20.dp.toPx() }
 
-    LaunchedEffect(Unit) {
-        feedListState.scrollToItem(0)
-    }
-
-    LaunchedEffect(state.selectedCategoryFilter, state.selectedGroup) {
-        feedListState.scrollToItem(0)
+    LaunchedEffect(activeFeedKey) {
+        activeFeedListState.scrollToItem(0)
     }
 
     LaunchedEffect(state.selectedCategoryFilter) {
@@ -253,28 +253,55 @@ fun FeedScreen(
 
         Box(modifier = Modifier.weight(1f)) {
             AnimatedContent(
-                targetState = Pair(state.selectedCategoryFilter, state.selectedGroup),
+                targetState = activeFeedKey,
                 transitionSpec = {
                     val catDir = targetState.first.ordinal.compareTo(initialState.first.ordinal)
                     val dir = if (catDir != 0) catDir else 1
                     slideInHorizontally(animationSpec = tween(220)) { dir * it } togetherWith
                         slideOutHorizontally(animationSpec = tween(200)) { -dir * it }
                 },
+                modifier = Modifier.fillMaxSize(),
                 label = "feed_subpage_slide"
-            ) { _ ->
-                if (state.messages.isEmpty()) {
+            ) { (catFilter, grpFilter) ->
+                val pageMessages = remember(state.allBatchMessages, catFilter, grpFilter) {
+                    state.allBatchMessages.filter { msg ->
+                        val groupOk = grpFilter == null || msg.groupName == grpFilter
+                        val catOk = when (catFilter) {
+                            FeedCategoryFilter.ALL -> true
+                            FeedCategoryFilter.TESTS -> msg.category == MessageCategory.TEST_EXAM
+                            FeedCategoryFilter.MISSED_TEST -> msg.category == MessageCategory.MISSED_TEST
+                            FeedCategoryFilter.ASSIGNMENT -> msg.category == MessageCategory.ASSIGNMENT
+                            FeedCategoryFilter.CLASS_CANCELLED -> msg.category == MessageCategory.CLASS_CANCELLED
+                            FeedCategoryFilter.CLASS_REPLACED -> msg.category == MessageCategory.CLASS_REPLACED
+                            FeedCategoryFilter.TEACHER_ALERT -> msg.category == MessageCategory.TEACHER_ALERT
+                            FeedCategoryFilter.BRING_ITEM -> msg.category == MessageCategory.BRING_ITEM
+                            FeedCategoryFilter.QUESTION -> msg.category == MessageCategory.QUESTION
+                            FeedCategoryFilter.OTHER -> msg.category == MessageCategory.OTHER
+                        }
+                        groupOk && catOk
+                    }.sortedWith(
+                        compareByDescending<MessageEntity> { it.category == MessageCategory.MISSED_TEST }
+                            .thenByDescending { it.timestamp }
+                    )
+                }
+                val pageListState = remember(catFilter, grpFilter) {
+                    feedListStates.getOrPut(Pair(catFilter, grpFilter)) { LazyListState() }
+                }
+                if (pageMessages.isEmpty()) {
                     MinimalEmptyState(
                         icon = Icons.Outlined.Inbox,
                         title = "Nothing here yet",
-                        subtitle = "Any updates from your enabled WhatsApp groups will appear here automatically."
+                        subtitle = "Any updates from your enabled WhatsApp groups will appear here automatically.",
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     LazyColumn(
-                        state = feedListState,
+                        state = pageListState,
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(state.messages, key = { it.id }) { msg ->
+                        items(pageMessages, key = { "${catFilter.name}_${grpFilter.orEmpty()}_${it.id}" }) { msg ->
                             val dismissState = rememberSwipeToDismissBoxState(
                                 confirmValueChange = { value ->
                                     if (value != SwipeToDismissBoxValue.Settled) {
@@ -333,14 +360,14 @@ fun FeedScreen(
                 }
             }
 
-            val showScrollToTop by remember {
-                derivedStateOf { feedListState.firstVisibleItemIndex >= 4 }
+            val showScrollToTop by remember(activeFeedListState) {
+                derivedStateOf { activeFeedListState.firstVisibleItemIndex >= 4 }
             }
             val feedScrollScope = rememberCoroutineScope()
             ScrollToTopButton(
                 visible = showScrollToTop && state.messages.isNotEmpty(),
                 onClick = {
-                    feedScrollScope.launch { feedListState.smoothScrollToTop() }
+                    feedScrollScope.launch { activeFeedListState.smoothScrollToTop() }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

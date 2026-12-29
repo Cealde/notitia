@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,6 +71,7 @@ import com.notitia.app.ui.components.ScrollToTopButton
 import com.notitia.app.ui.components.smoothScrollToTop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -146,7 +148,8 @@ fun TasksScreen(
     val tabs = state.visibleTabs
     val pendingSubTab by NotitiaNotificationRouter.pendingTasksSubTab.collectAsStateWithLifecycle()
     val tabListState = rememberLazyListState()
-    val tasksListState = rememberLazyListState()
+    val listStatesByTab = remember { mutableStateMapOf<TasksTab, LazyListState>() }
+    val activeTasksListState = listStatesByTab.getOrPut(state.selectedTab) { LazyListState() }
     var rootHeightPx by remember { mutableIntStateOf(0) }
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
 
@@ -270,9 +273,13 @@ fun TasksScreen(
                     slideInHorizontally(animationSpec = tween(240)) { dir * it } togetherWith
                         slideOutHorizontally(animationSpec = tween(220)) { -dir * it }
                 },
+                modifier = Modifier.fillMaxSize(),
                 label = "tasks_tab_slide"
             ) { activeTab ->
-                val tabItems = state.items
+                val tabItems = state.itemsByTab[activeTab].orEmpty()
+                val tabLazyState = remember(activeTab) {
+                    listStatesByTab.getOrPut(activeTab) { LazyListState() }
+                }
                 if (tabItems.isEmpty()) {
                     val (emptyTitle, emptySubtitle) = when (activeTab) {
                         TasksTab.IMPORTANT_TO_YOU -> "Nothing urgent right now" to "Roll-targeted, name, or @tag alerts during 9 AM – 5 PM will appear here."
@@ -285,15 +292,17 @@ fun TasksScreen(
                     MinimalEmptyState(
                         icon = Icons.Outlined.CheckCircle,
                         title = emptyTitle,
-                        subtitle = emptySubtitle
+                        subtitle = emptySubtitle,
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     LazyColumn(
-                        state = tasksListState,
+                        state = tabLazyState,
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(tabItems, key = { it.id }) { item ->
+                        items(tabItems, key = { "${activeTab.name}_${it.id}" }) { item ->
                             val dismissState = rememberSwipeToDismissBoxState(
                                 confirmValueChange = { value ->
                                     if (value != SwipeToDismissBoxValue.Settled) {
@@ -389,14 +398,14 @@ fun TasksScreen(
                 }
             }
 
-            val showTasksScrollTop by remember {
-                derivedStateOf { tasksListState.firstVisibleItemIndex >= 4 }
+            val showTasksScrollTop by remember(activeTasksListState) {
+                derivedStateOf { activeTasksListState.firstVisibleItemIndex >= 4 }
             }
             val tasksScrollScope = rememberCoroutineScope()
             ScrollToTopButton(
                 visible = showTasksScrollTop && state.items.isNotEmpty(),
                 onClick = {
-                    tasksScrollScope.launch { tasksListState.smoothScrollToTop() }
+                    tasksScrollScope.launch { activeTasksListState.smoothScrollToTop() }
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

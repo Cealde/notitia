@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.2
+- Fixed a bug where switching rapidly between Done, Tests, and Assignments in Tasks could briefly flash the wrong tab's card or leave a tab blank.
+- Applied the same transition reliability fix to Feed sub-pages.
+
 ## v1.2.1
 - Limited the What's New / Changelog popup to a comfortable fixed height with scrollable overflow.
 - Tightened the vertical gap between the subject pill row and the Source / Done / Dismiss action row in Tasks and Feed.

@@ -41,6 +41,7 @@ enum class FeedCategoryFilter(val label: String) {
 
 data class FeedUiState(
     val messages: List<MessageEntity> = emptyList(),
+    val allBatchMessages: List<MessageEntity> = emptyList(),
     val enabledGroups: List<WatchedGroupEntity> = emptyList(),
     val activeEffectMessageIds: Set<Long> = emptySet(),
     val listenerLive: ListenerLiveState = ListenerLiveState(),
@@ -159,6 +160,7 @@ class FeedViewModel(
 
         FeedUiState(
             messages = filtered,
+            allBatchMessages = allMessages,
             enabledGroups = allGroups.filter { it.isEnabled },
             activeEffectMessageIds = activeEffectIds,
             listenerLive = ctrl.liveState,

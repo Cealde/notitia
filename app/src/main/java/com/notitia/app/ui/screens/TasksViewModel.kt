@@ -49,6 +49,7 @@ data class TasksUiState(
         TasksTab.TEACHER_ALERTS
     ),
     val items: List<TodoItemEntity> = emptyList(),
+    val itemsByTab: Map<TasksTab, List<TodoItemEntity>> = emptyMap(),
     val assignmentCount: Int = 0,
     val testsCount: Int = 0,
     val doneCount: Int = 0,
@@ -168,14 +169,21 @@ class TasksViewModel(
             }
             .sortedByDescending { it.completedAtMillis ?: it.createdAt }
 
-        val filtered = when (activeTab) {
-            TasksTab.IMPORTANT_TO_YOU -> importantItems
-            TasksTab.ASSIGNMENTS -> sortAssignmentsForDisplay(activeAssignments, committedDoneById, nowMillis)
-            TasksTab.TESTS -> sortAssignmentsForDisplay(activeTests, committedDoneById, nowMillis)
-            TasksTab.DONE -> doneItems
-            TasksTab.CANCELLED -> withOptimistic.filter { it.category == MessageCategory.CLASS_CANCELLED }.sortedByDescending { it.createdAt }
-            TasksTab.TEACHER_ALERTS -> withOptimistic.filter { it.category == MessageCategory.TEACHER_ALERT }.sortedByDescending { it.createdAt }
-        }
+        val cancelledItems = withOptimistic
+            .filter { it.category == MessageCategory.CLASS_CANCELLED }
+            .sortedByDescending { it.createdAt }
+        val teacherAlertItems = withOptimistic
+            .filter { it.category == MessageCategory.TEACHER_ALERT }
+            .sortedByDescending { it.createdAt }
+        val itemsByTab = mapOf(
+            TasksTab.IMPORTANT_TO_YOU to importantItems,
+            TasksTab.ASSIGNMENTS to sortAssignmentsForDisplay(activeAssignments, committedDoneById, nowMillis),
+            TasksTab.TESTS to sortAssignmentsForDisplay(activeTests, committedDoneById, nowMillis),
+            TasksTab.DONE to doneItems,
+            TasksTab.CANCELLED to cancelledItems,
+            TasksTab.TEACHER_ALERTS to teacherAlertItems
+        )
+        val filtered = itemsByTab[activeTab].orEmpty()
 
         val completedAssignments = allAssignments.count { it.isDone }
         val pendingAssignments = allAssignments.size - completedAssignments
@@ -183,6 +191,7 @@ class TasksViewModel(
             selectedTab = activeTab,
             visibleTabs = visibleTabs,
             items = filtered,
+            itemsByTab = itemsByTab,
             assignmentCount = pendingAssignments,
             testsCount = allTests.count { !it.isDone },
             doneCount = doneItems.size,

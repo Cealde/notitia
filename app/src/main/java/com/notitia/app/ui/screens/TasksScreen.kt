@@ -47,7 +47,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -172,11 +175,6 @@ fun TasksScreen(
                 screenHeightPx = rootHeightPx,
                 bottomExcludePx = bottomControlsHeightPx,
                 splitFraction = 0.52f,
-                itemCount = tabs.size,
-                currentIndex = tabs.indexOf(state.selectedTab).coerceAtLeast(0),
-                onDragSelectIndex = { idx ->
-                    tabs.getOrNull(idx)?.let { viewModel.selectTab(it) }
-                },
                 onSwipeLeft = {
                     val idx = tabs.indexOf(state.selectedTab)
                     if (idx >= 0 && idx < tabs.lastIndex) {
@@ -704,10 +702,10 @@ fun TodoItemCard(
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     // Row 1: Subject pill + sent date/time (dd/MM/yy  xx:xx am/pm or 24h)
                     Row(
@@ -835,57 +833,59 @@ fun TodoItemCard(
                             }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (onViewMessageClick != null) {
-                                MinimalTextButton(
-                                    text = "Source",
-                                    onClick = onViewMessageClick,
-                                    contentColor = palette.primaryText
-                                )
-                            }
-
-                            if (isAssignmentTask && onToggleDone != null) {
-                                NotitiaPill(
-                                    color = if (item.isDone) palette.successSoft else palette.primarySoft,
-                                    cornerRadius = 8.dp,
-                                    modifier = Modifier.clickable(onClick = onToggleDone)
-                                ) {
-                                    Text(
-                                        text = when {
-                                            isInDoneTab -> "Undo"
-                                            item.isDone -> "Done ✓"
-                                            else -> "Done"
-                                        },
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = if (item.isDone) palette.success else palette.primaryText,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (onViewMessageClick != null) {
+                                    MinimalTextButton(
+                                        text = "Source",
+                                        onClick = onViewMessageClick,
+                                        contentColor = palette.primaryText
                                     )
                                 }
-                            } else if (onDismissClick != null) {
-                                Surface(
-                                    color = palette.surfaceSubtle,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(onClick = onDismissClick)
-                                ) {
-                                    Text(
-                                        text = "Dismiss",
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = palette.textPrimary,
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
+
+                                if (isAssignmentTask && onToggleDone != null) {
+                                    NotitiaPill(
+                                        color = if (item.isDone) palette.successSoft else palette.primarySoft,
+                                        cornerRadius = 8.dp,
+                                        modifier = Modifier.clickable(onClick = onToggleDone)
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                isInDoneTab -> "Undo"
+                                                item.isDone -> "Done ✓"
+                                                else -> "Done"
+                                            },
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                color = if (item.isDone) palette.success else palette.primaryText,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                } else if (onDismissClick != null) {
+                                    Surface(
+                                        color = palette.surfaceSubtle,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(onClick = onDismissClick)
+                                    ) {
+                                        Text(
+                                            text = "Dismiss",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                color = palette.textPrimary,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
                         }

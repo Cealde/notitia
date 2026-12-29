@@ -40,7 +40,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -193,27 +196,6 @@ fun FeedScreen(
                 screenHeightPx = rootHeightPx,
                 bottomExcludePx = bottomControlsHeightPx,
                 splitFraction = 0.52f,
-                itemCount = if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
-                    filters.size
-                } else {
-                    state.enabledGroups.size + 1
-                },
-                currentIndex = if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
-                    filters.indexOf(state.selectedCategoryFilter).coerceAtLeast(0)
-                } else {
-                    val groupKeys: List<String?> = listOf(null) + state.enabledGroups.map { it.groupName }
-                    groupKeys.indexOf(state.selectedGroup).coerceAtLeast(0)
-                },
-                onDragSelectIndex = { idx ->
-                    if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
-                        filters.getOrNull(idx)?.let { viewModel.selectCategoryFilter(it) }
-                    } else {
-                        val groupKeys: List<String?> = listOf(null) + state.enabledGroups.map { it.groupName }
-                        if (idx in groupKeys.indices) {
-                            viewModel.selectGroup(groupKeys[idx])
-                        }
-                    }
-                },
                 onSwipeLeft = {
                     if (state.activeSwipeMode == FeedSwipeDefault.CATEGORY) {
                         val idx = filters.indexOf(state.selectedCategoryFilter)
@@ -583,7 +565,7 @@ private fun FeedMessageCard(
     var hasOverflow by remember(message.id) { mutableStateOf(false) }
     val use24Hour = LocalUse24HourTime.current
     val timeFormatted = remember(message.timestamp, use24Hour) {
-        TimeFormatHelper.formatDueDate(message.timestamp, use24Hour)
+        TimeFormatHelper.formatSentShort(message.timestamp, use24Hour)
     }
 
     NotitiaCard(
@@ -649,10 +631,10 @@ private fun FeedMessageCard(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -706,30 +688,32 @@ private fun FeedMessageCard(
                         Spacer(Modifier.width(1.dp))
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isMissedTest) {
-                            MinimalTonalButton(
-                                text = "Add",
-                                onClick = onAddMissedTestClick,
-                                containerColor = palette.primary,
-                                contentColor = palette.onPrimary
-                            )
-                        }
-                        if (canRevert) {
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isMissedTest) {
+                                MinimalTonalButton(
+                                    text = "Add",
+                                    onClick = onAddMissedTestClick,
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary
+                                )
+                            }
+                            if (canRevert) {
+                                MinimalTextButton(
+                                    text = "Revert",
+                                    onClick = onRevertClick,
+                                    contentColor = palette.primaryText
+                                )
+                            }
                             MinimalTextButton(
-                                text = "Revert",
-                                onClick = onRevertClick,
-                                contentColor = palette.primaryText
+                                text = "Dismiss",
+                                onClick = onDismissClick,
+                                contentColor = palette.textSecondary
                             )
                         }
-                        MinimalTextButton(
-                            text = "Dismiss",
-                            onClick = onDismissClick,
-                            contentColor = palette.textSecondary
-                        )
                     }
                 }
             }

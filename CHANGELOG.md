@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.1
+- Limited the What's New / Changelog popup to a comfortable fixed height with scrollable overflow.
+- Tightened the vertical gap between the subject pill row and the Source / Done / Dismiss action row in Tasks and Feed.
+- Updated Edge Hold to Lift Nav Bar to trigger in 0.35s, align flush with the 7 cm height off the bottom, support swipe-down to drop back immediately, and added an on/off toggle in Preferences.
+- Removed continuous long-drag scrubbing from sub-pages in Feed and Tasks (clean single-step swipes remain).
+- Updated message and task timestamps to dd MMM hh:mm (respecting 12h/24h preference), showing Today or Yesterday when applicable.
+- Shortened the drag portion of the Click Drag vibration style so it feels clearly distinct from Long Drag.
+
 ## v1.2.0
 - Redesigned Task cards so the subject appears as its own pill, the sent date/time (dd/mm/yy  xx:xx) replaces the 12h pill, and the due date pill sits flush on the same line as Source and Done.
 - Added a Time Format setting in Preferences to switch between 24h and 12h (AM/PM), defaulting to your phone's system setting with no extra permissions required.

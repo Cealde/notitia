@@ -51,9 +51,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -366,6 +369,10 @@ fun NotitiaAppRoot(
 
     val navEase = FastOutSlowInEasing
     val densityRoot = LocalDensity.current
+    val edgeHoldEnabled by container.userPreferences.edgeHoldNavLiftEnabled.collectAsStateWithLifecycle(
+        initialValue = true
+    )
+    val navBarInsetPx = WindowInsets.navigationBars.getBottom(densityRoot)
     val edgeHoldStripPx = with(densityRoot) { 28.dp.toPx() }
     val edgeHoldBandHalfPx = with(densityRoot) { 40.dp.toPx() }
     val edgeHoldSlopPx = with(densityRoot) { 16.dp.toPx() }
@@ -376,12 +383,13 @@ fun NotitiaAppRoot(
     }
     var edgeLiftOffsetDp by remember { mutableStateOf<Dp?>(null) }
     var edgeLiftNonce by remember { mutableIntStateOf(0) }
+    var measuredNavBarHeightPx by remember { mutableIntStateOf(0) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(hasChosenBatch, sevenCmFromBottomPx) {
-                if (hasChosenBatch != true) return@pointerInput
+            .pointerInput(hasChosenBatch, edgeHoldEnabled, sevenCmFromBottomPx, navBarInsetPx) {
+                if (hasChosenBatch != true || !edgeHoldEnabled) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val isNearEdge = down.position.x <= edgeHoldStripPx || down.position.x >= size.width - edgeHoldStripPx
@@ -391,7 +399,7 @@ fun NotitiaAppRoot(
                     }
                     val pointerId = down.id
                     val startPos = down.position
-                    val heldFullDuration = withTimeoutOrNull(500L) {
+                    val heldFullDuration = withTimeoutOrNull(350L) {
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val ch = ev.changes.firstOrNull { it.id == pointerId } ?: return@withTimeoutOrNull false
@@ -404,9 +412,16 @@ fun NotitiaAppRoot(
 
                     if (heldFullDuration) {
                         SilentModeSoundPlayer.vibrateButtonTap(appContext)
-                        val liftPx = (distFromBottomPx - with(densityRoot) { 44.dp.toPx() })
+                        val barH = if (measuredNavBarHeightPx > 0) {
+                            measuredNavBarHeightPx.toFloat()
+                        } else {
+                            with(densityRoot) { 64.dp.toPx() }
+                        }
+                        // Align nav bar center flush with the 7 cm height off the bottom of the screen
+                        val barRestCenterFromBottomPx = navBarInsetPx + with(densityRoot) { 10.dp.toPx() } + (barH / 2f)
+                        val liftPx = (sevenCmFromBottomPx - barRestCenterFromBottomPx)
                             .coerceIn(
-                                with(densityRoot) { 64.dp.toPx() },
+                                with(densityRoot) { 40.dp.toPx() },
                                 (size.height.toFloat() * 0.65f).coerceAtLeast(with(densityRoot) { 120.dp.toPx() })
                             )
                         edgeLiftOffsetDp = with(densityRoot) { (-liftPx).toDp() }
@@ -514,7 +529,8 @@ fun NotitiaAppRoot(
                 onSelect = ::navigateTo,
                 externalLiftOffsetDp = edgeLiftOffsetDp,
                 externalLiftNonce = edgeLiftNonce,
-                onExternalLiftCleared = { edgeLiftOffsetDp = null }
+                onExternalLiftCleared = { edgeLiftOffsetDp = null },
+                onBarHeightMeasured = { measuredNavBarHeightPx = it }
             )
         }
 
@@ -821,7 +837,9 @@ fun NotitiaAppRoot(
                 },
                 text = {
                     Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        modifier = Modifier
+                            .heightIn(max = 300.dp)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
@@ -1483,7 +1501,8 @@ private fun FloatingElasticBottomBar(
     onSelect: (NotitiaRoute) -> Unit,
     externalLiftOffsetDp: Dp? = null,
     externalLiftNonce: Int = 0,
-    onExternalLiftCleared: () -> Unit = {}
+    onExternalLiftCleared: () -> Unit = {},
+    onBarHeightMeasured: (Int) -> Unit = {}
 ) {
     val palette = NotitiaColors.current
     val density = LocalDensity.current
@@ -1542,6 +1561,8 @@ private fun FloatingElasticBottomBar(
         else -> 0.dp
     }
     val isAnyLiftActive = barLiftLevel > 0 || externalLiftOffsetDp != null
+    val currentIsAnyLiftActive by rememberUpdatedState(isAnyLiftActive)
+    val currentOnExternalLiftCleared by rememberUpdatedState(onExternalLiftCleared)
     val barLiftOffsetY by animateDpAsState(
         targetValue = effectiveLiftTargetDp,
         animationSpec = spring(
@@ -1642,9 +1663,9 @@ private fun FloatingElasticBottomBar(
                                     horizStartTime = ch.uptimeMillis
                                     ch.consume()
                                     continue
-                                } else if (isAnyLiftActive && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
+                                } else if (currentIsAnyLiftActive && accumDy >= swipeUpLiftThresholdPx && abs(accumDy) > abs(dxFromStart) * 1.2f) {
                                     barLiftLevel = 0
-                                    onExternalLiftCleared()
+                                    currentOnExternalLiftCleared()
                                     liftHandledInGesture = true
                                     ch.consume()
                                     break
@@ -1704,7 +1725,10 @@ private fun FloatingElasticBottomBar(
         val navShellModifier = if (isPixelMode) {
             Modifier
                 .fillMaxWidth()
-                .onSizeChanged { barHeightPx = it.height }
+                .onSizeChanged {
+                    barHeightPx = it.height
+                    onBarHeightMeasured(it.height)
+                }
                 .pixelNineSliceBackground(
                     fillColor = palette.surface.copy(alpha = 0.96f),
                     pixelScaleDp = 2.dp,
@@ -1713,7 +1737,10 @@ private fun FloatingElasticBottomBar(
         } else {
             Modifier
                 .fillMaxWidth()
-                .onSizeChanged { barHeightPx = it.height }
+                .onSizeChanged {
+                    barHeightPx = it.height
+                    onBarHeightMeasured(it.height)
+                }
         }
         Box(modifier = Modifier.fillMaxWidth()) {
             Surface(

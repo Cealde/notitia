@@ -117,6 +117,9 @@ class GroupsSettingsViewModel(
     val timeFormatMode: StateFlow<TimeFormatMode> = userPreferences.timeFormatMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimeFormatMode.SYSTEM)
 
+    val edgeHoldNavLiftEnabled: StateFlow<Boolean> = userPreferences.edgeHoldNavLiftEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
     val timetableSlots: StateFlow<List<TimetableSlotEntity>> = timetableRepository.slotsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -471,6 +474,16 @@ class GroupsSettingsViewModel(
         viewModelScope.launch {
             userPreferences.setTimeFormatMode(mode)
             showBanner("Time format set to ${mode.label}")
+        }
+    }
+
+    fun setEdgeHoldNavLiftEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            userPreferences.setEdgeHoldNavLiftEnabled(enabled)
+            showBanner(
+                if (enabled) "Edge hold to lift nav bar enabled"
+                else "Edge hold to lift nav bar turned off"
+            )
         }
     }
 

@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.notitia.app.data.preferences.TimeFormatMode
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -19,10 +20,19 @@ object TimeFormatHelper {
     }
 
     fun formatSentShort(millis: Long, use24Hour: Boolean, zoneId: ZoneId = ZoneId.systemDefault()): String {
-        val pattern = if (use24Hour) "dd/MM/yy  HH:mm" else "dd/MM/yy  h:mm a"
-        return DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
-            .withZone(zoneId)
-            .format(Instant.ofEpochMilli(millis))
+        val zdt = Instant.ofEpochMilli(millis).atZone(zoneId)
+        val msgDate = zdt.toLocalDate()
+        val today = LocalDate.now(zoneId)
+        val timePattern = if (use24Hour) "HH:mm" else "h:mm a"
+        val timeText = DateTimeFormatter.ofPattern(timePattern, Locale.getDefault()).format(zdt)
+        return when (msgDate) {
+            today -> "Today $timeText"
+            today.minusDays(1) -> "Yesterday $timeText"
+            else -> {
+                val dateText = DateTimeFormatter.ofPattern("dd MMM", Locale.getDefault()).format(zdt)
+                "$dateText $timeText"
+            }
+        }
     }
 
     fun formatDueDate(millis: Long, use24Hour: Boolean, zoneId: ZoneId = ZoneId.systemDefault()): String {

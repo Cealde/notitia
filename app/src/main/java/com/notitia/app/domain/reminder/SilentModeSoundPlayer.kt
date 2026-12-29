@@ -374,11 +374,11 @@ object SilentModeSoundPlayer {
                 }
             }
             VibrationStyle.CLICK_DRAG -> {
-                val timings = longArrayOf(0L, 42L, 125L, 140L, 200L, 180L)
+                val timings = longArrayOf(0L, 38L, 95L, 110L, 110L)
                 if (hasAmplitude) {
-                    VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 140, 215, 255), -1)
+                    VibrationEffect.createWaveform(timings, intArrayOf(0, 255, 0, 165, 240), -1)
                 } else {
-                    VibrationEffect.createWaveform(longArrayOf(0L, 45L, 125L, 480L), -1)
+                    VibrationEffect.createWaveform(longArrayOf(0L, 40L, 95L, 210L), -1)
                 }
             }
             VibrationStyle.LONG_DRAG -> {

@@ -179,6 +179,7 @@ class UserPreferences(context: Context) {
         val TIMETABLE_SOUND_IN_SILENT_ENABLED = booleanPreferencesKey("timetable_sound_in_silent_enabled")
         val FEED_SWIPE_DEFAULT = stringPreferencesKey("feed_swipe_default")
         val TIME_FORMAT_MODE = stringPreferencesKey("time_format_mode")
+        val EDGE_HOLD_NAV_LIFT_ENABLED = booleanPreferencesKey("edge_hold_nav_lift_enabled")
         val SELECTED_BATCH = stringPreferencesKey("selected_batch")
         val HAS_CHOSEN_BATCH = booleanPreferencesKey("has_chosen_batch")
         val USER_ROLL_NUMBER = intPreferencesKey("user_roll_number")
@@ -364,6 +365,10 @@ class UserPreferences(context: Context) {
             .getOrDefault(TimeFormatMode.SYSTEM)
     }
 
+    val edgeHoldNavLiftEnabled: Flow<Boolean> = appContext.dataStore.data.map { prefs ->
+        prefs[Keys.EDGE_HOLD_NAV_LIFT_ENABLED] ?: true
+    }
+
     suspend fun setTimetableInitialized(metadataJson: String) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.TIMETABLE_METADATA_JSON] = metadataJson
@@ -504,6 +509,12 @@ class UserPreferences(context: Context) {
     suspend fun setTimeFormatMode(mode: TimeFormatMode) {
         appContext.dataStore.edit { prefs ->
             prefs[Keys.TIME_FORMAT_MODE] = mode.name
+        }
+    }
+
+    suspend fun setEdgeHoldNavLiftEnabled(enabled: Boolean) {
+        appContext.dataStore.edit { prefs ->
+            prefs[Keys.EDGE_HOLD_NAV_LIFT_ENABLED] = enabled
         }
     }
 

@@ -191,6 +191,7 @@ fun GroupsSettingsScreen(
     val timetableSoundInSilentEnabled by viewModel.timetableSoundInSilentEnabled.collectAsStateWithLifecycle()
     val feedSwipeDefault by viewModel.feedSwipeDefault.collectAsStateWithLifecycle()
     val timeFormatMode by viewModel.timeFormatMode.collectAsStateWithLifecycle()
+    val edgeHoldNavLiftEnabled by viewModel.edgeHoldNavLiftEnabled.collectAsStateWithLifecycle()
     val timetableSlots by viewModel.timetableSlots.collectAsStateWithLifecycle()
     val selectedBatch by viewModel.selectedBatch.collectAsStateWithLifecycle()
     val userRollNumber by viewModel.userRollNumber.collectAsStateWithLifecycle()
@@ -677,6 +678,28 @@ fun GroupsSettingsScreen(
                                 )
                             }
                         }
+                    }
+
+                    HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
+
+                    // Edge Long-Hold to Lift Nav Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(text = "Edge Hold to Lift Nav Bar", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Hold on the left or right edge (about 7 cm from the bottom) for 0.35s to bring the navigation bar up.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        NotitiaSwitch(
+                            checked = edgeHoldNavLiftEnabled,
+                            onCheckedChange = { viewModel.setEdgeHoldNavLiftEnabled(it) },
+                            checkedTrackColor = palette.primary
+                        )
                     }
 
                     HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))

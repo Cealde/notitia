@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.9
+- Added a What's New / Changelog button in App Updates so you can reopen the release changelog popup anytime.
+- Swapped Revecho and Reverbercho sounds and replaced Revecho with the clean short chime for a single class ending (Reverbercho plays when all classes are over).
+- Class End now plays a sound only without posting a notification (and old class-end notification channels are cleaned up automatically).
+- Made due date pill stacking consistent between Feed and Tasks, placed neatly below the tag and subject row.
+- Added a theme-based color indicator (tinted strip, accent bar, and distinct selected pill colors) showing which row is active when double-tapping on Feed.
+
 ## v1.1.8
 - Added a Final Class Over Sound option under Class End Notification with its own sound picker and on/off toggle, sharing the same Class End settings (including Play in Silent / Vibrate).
 - Set the new default sound for regular periods ending to Revecho, and the default sound for all classes over to Reverbercho (longer chime).

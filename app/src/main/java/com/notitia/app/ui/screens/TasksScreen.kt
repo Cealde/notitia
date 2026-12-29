@@ -657,15 +657,13 @@ fun TodoItemCard(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     NotitiaPill(
                         color = palette.surfaceSubtle,
-                        cornerRadius = 6.dp,
-                        modifier = Modifier.weight(1f)
+                        cornerRadius = 6.dp
                     ) {
                         Text(
                             text = formattedGroup,
@@ -673,7 +671,7 @@ fun TodoItemCard(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelSmall.copy(color = palette.textPrimary),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                         )
                     }
 
@@ -684,57 +682,60 @@ fun TodoItemCard(
                                 .format(Instant.ofEpochMilli(it))
                         } ?: item.dueDateText ?: "Set deadline"
 
-                        if (item.dueAtMillis != null && !item.isDone && item.category == MessageCategory.ASSIGNMENT) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             NotitiaPill(
-                                color = palette.primarySoft,
-                                cornerRadius = 6.dp
+                                color = if (item.category == MessageCategory.TEST_EXAM) {
+                                    palette.dangerSoft
+                                } else if (item.dueAtMillis != null && !item.isDone) {
+                                    palette.accentSoft
+                                } else {
+                                    palette.surfaceSubtle
+                                },
+                                cornerRadius = 6.dp,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(if (onSetDueClick != null) Modifier.clickable(onClick = onSetDueClick) else Modifier)
                             ) {
                                 Text(
-                                    text = DeadlineReminderScheduler.formatHoursCompact(effectiveLeadHours),
+                                    text = if (item.category == MessageCategory.TEST_EXAM) "Date: $dueLabel" else "Due: $dueLabel",
                                     maxLines = 1,
                                     softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = palette.primaryText,
+                                        color = if (item.category == MessageCategory.TEST_EXAM) {
+                                            palette.danger
+                                        } else if (item.dueAtMillis != null && !item.isDone) {
+                                            palette.accentText
+                                        } else {
+                                            palette.textSecondary
+                                        },
                                         fontWeight = FontWeight.Medium
                                     ),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                 )
                             }
-                        }
 
-                        NotitiaPill(
-                            color = if (item.category == MessageCategory.TEST_EXAM) {
-                                palette.dangerSoft
-                            } else if (item.dueAtMillis != null && !item.isDone) {
-                                palette.accentSoft
-                            } else {
-                                palette.surfaceSubtle
-                            },
-                            cornerRadius = 6.dp,
-                            modifier = Modifier
-                                .width(142.dp)
-                                .then(if (onSetDueClick != null) Modifier.clickable(onClick = onSetDueClick) else Modifier)
-                        ) {
-                            Text(
-                                text = if (item.category == MessageCategory.TEST_EXAM) "Date: $dueLabel" else "Due: $dueLabel",
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (item.category == MessageCategory.TEST_EXAM) {
-                                        palette.danger
-                                    } else if (item.dueAtMillis != null && !item.isDone) {
-                                        palette.accentText
-                                    } else {
-                                        palette.textSecondary
-                                    },
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
-                            )
+                            if (item.dueAtMillis != null && !item.isDone && item.category == MessageCategory.ASSIGNMENT) {
+                                NotitiaPill(
+                                    color = palette.primarySoft,
+                                    cornerRadius = 6.dp
+                                ) {
+                                    Text(
+                                        text = DeadlineReminderScheduler.formatHoursCompact(effectiveLeadHours),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = palette.primaryText,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }

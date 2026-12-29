@@ -134,14 +134,6 @@ class NotitiaApplication : Application() {
             runCatching {
                 val selectedSound = container.userPreferences.normalNotificationSoundUri.first()
                 DeadlineReminderScheduler.ensureNormalDeadlineChannel(this@NotitiaApplication, selectedSound)
-                val classEndSound = container.userPreferences.classEndSoundUri.first()
-                DeadlineReminderScheduler.ensureClassEndChannel(this@NotitiaApplication, classEndSound)
-                val finalClassEndSound = if (container.userPreferences.finalClassEndSoundEnabled.first()) {
-                    container.userPreferences.finalClassEndSoundUri.first()
-                } else {
-                    UserPreferences.SOUND_NONE
-                }
-                DeadlineReminderScheduler.ensureFinalClassEndChannel(this@NotitiaApplication, finalClassEndSound)
             }
             runCatching { container.timetableRepository.ensureInitialized() }
             runCatching { container.database.todoDao().deleteExpiredAlerts(System.currentTimeMillis()) }
@@ -204,10 +196,19 @@ class NotitiaApplication : Application() {
             runCatching { manager.deleteNotificationChannel(oldId) }
         }
 
+        // Remove obsolete class-end notification channels (class end is sound-only now)
+        runCatching {
+            manager.notificationChannels.forEach { ch ->
+                if (ch.id.startsWith(DeadlineReminderScheduler.CLASS_END_CHANNEL_PREFIX) ||
+                    ch.id.startsWith(DeadlineReminderScheduler.FINAL_CLASS_END_CHANNEL_PREFIX)
+                ) {
+                    manager.deleteNotificationChannel(ch.id)
+                }
+            }
+        }
+
         // Default normal channel initialized with Duo Blip sound (recreated per sound selection when changed)
         DeadlineReminderScheduler.ensureNormalDeadlineChannel(this, UserPreferences.SOUND_DUO_BLIP)
-        DeadlineReminderScheduler.ensureClassEndChannel(this, UserPreferences.SOUND_REVECHO_DEFAULT)
-        DeadlineReminderScheduler.ensureFinalClassEndChannel(this, UserPreferences.SOUND_REVERBERCHO_DEFAULT)
 
         // Use stable resource-name URIs (raw/...) instead of numeric R.raw IDs so resource reordering never swaps sounds
         val emergencySound = Uri.parse("android.resource://$packageName/raw/emergency_alarm")

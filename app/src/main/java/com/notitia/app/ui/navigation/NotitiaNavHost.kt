@@ -244,6 +244,28 @@ fun NotitiaAppRoot(
         }
     }
 
+    suspend fun loadCurrentWhatsNewBody(): String {
+        val savedVer = container.userPreferences.pendingReleaseNotesVersion.first()
+        val savedTag = container.userPreferences.pendingReleaseNotesTag.first()
+        val savedBody = container.userPreferences.pendingReleaseNotesBody.first()
+        val currentVer = AppUpdateChecker.normalizeVersion(BuildConfig.VERSION_NAME)
+        val matchesSaved = !savedBody.isNullOrBlank() &&
+            (AppUpdateChecker.normalizeVersion(savedVer.orEmpty()) == currentVer ||
+                AppUpdateChecker.normalizeVersion(savedTag.orEmpty()) == currentVer)
+
+        val rawNotes = when {
+            matchesSaved -> savedBody!!
+            !container.userPreferences.cutInternetAccess.first() ->
+                AppUpdateChecker.fetchReleaseNotesForVersion(BuildConfig.VERSION_NAME)
+                    ?: AppUpdateChecker.loadBundledChangelogForVersion(appContext, BuildConfig.VERSION_NAME)
+            else -> AppUpdateChecker.loadBundledChangelogForVersion(appContext, BuildConfig.VERSION_NAME)
+        }
+        return rawNotes
+            ?.let { AppUpdateChecker.formatReleaseNotesForDisplay(it) }
+            ?.takeIf { it.isNotBlank() }
+            ?: "Notitia has been updated to v${BuildConfig.VERSION_NAME} with general improvements, smoother animations, and reliability fixes."
+    }
+
     // Show "What's New" popup once after an app update (uses GitHub release description when available)
     LaunchedEffect(hasChosenBatch) {
         if (hasChosenBatch != true) return@LaunchedEffect
@@ -254,28 +276,8 @@ fun NotitiaAppRoot(
             return@LaunchedEffect
         }
         if (currentCode > lastSeen) {
-            val savedVer = container.userPreferences.pendingReleaseNotesVersion.first()
-            val savedTag = container.userPreferences.pendingReleaseNotesTag.first()
-            val savedBody = container.userPreferences.pendingReleaseNotesBody.first()
-            val currentVer = AppUpdateChecker.normalizeVersion(BuildConfig.VERSION_NAME)
-            val matchesSaved = !savedBody.isNullOrBlank() &&
-                (AppUpdateChecker.normalizeVersion(savedVer.orEmpty()) == currentVer ||
-                    AppUpdateChecker.normalizeVersion(savedTag.orEmpty()) == currentVer)
-
-            val rawNotes = when {
-                matchesSaved -> savedBody!!
-                !container.userPreferences.cutInternetAccess.first() ->
-                    AppUpdateChecker.fetchReleaseNotesForVersion(BuildConfig.VERSION_NAME)
-                        ?: AppUpdateChecker.loadBundledChangelogForVersion(appContext, BuildConfig.VERSION_NAME)
-                else -> AppUpdateChecker.loadBundledChangelogForVersion(appContext, BuildConfig.VERSION_NAME)
-            }
-            val displayNotes = rawNotes
-                ?.let { AppUpdateChecker.formatReleaseNotesForDisplay(it) }
-                ?.takeIf { it.isNotBlank() }
-                ?: "Notitia has been updated to v${BuildConfig.VERSION_NAME} with general improvements, smoother animations, and reliability fixes."
-
             whatsNewTitle = "What's New in v${BuildConfig.VERSION_NAME}"
-            whatsNewBody = displayNotes
+            whatsNewBody = loadCurrentWhatsNewBody()
         }
     }
 
@@ -406,7 +408,13 @@ fun NotitiaAppRoot(
                     GroupsSettingsScreen(
                         viewModel = vm,
                         scrollToSection = settingsScrollTarget,
-                        onScrollToSectionConsumed = { settingsScrollTarget = null }
+                        onScrollToSectionConsumed = { settingsScrollTarget = null },
+                        onShowChangelog = {
+                            coroutineScope.launch {
+                                whatsNewTitle = "What's New in v${BuildConfig.VERSION_NAME}"
+                                whatsNewBody = loadCurrentWhatsNewBody()
+                            }
+                        }
                     )
                 }
             }

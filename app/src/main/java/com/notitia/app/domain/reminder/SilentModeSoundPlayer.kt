@@ -227,6 +227,24 @@ object SilentModeSoundPlayer {
         playUriOnStreamIfSilentOrVibrate(context, soundUri, forceNormalMode = true)
     }
 
+    fun playClassEndSoundUri(
+        context: Context,
+        soundUri: Uri?,
+        playInSilentOrVibrate: Boolean
+    ) {
+        val uri = soundUri ?: return
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val ringerMode = audioManager.ringerMode
+        val isSilentOrVibrate = ringerMode != AudioManager.RINGER_MODE_NORMAL
+        if (isSilentOrVibrate && !playInSilentOrVibrate) return
+        if (!shouldPlayNow("class_end_$uri")) return
+        playUriWithUsage(
+            context = context,
+            soundUri = uri,
+            usage = if (isSilentOrVibrate) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
+        )
+    }
+
     @Synchronized
     private fun shouldPlayNow(key: String): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
@@ -254,6 +272,15 @@ object SilentModeSoundPlayer {
         } else {
             AudioAttributes.USAGE_ALARM
         }
+        playUriWithUsage(context, uri, usage)
+    }
+
+    private fun playUriWithUsage(
+        context: Context,
+        soundUri: Uri,
+        usage: Int
+    ) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         val attrs = AudioAttributes.Builder()
             .setUsage(usage)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -267,7 +294,7 @@ object SilentModeSoundPlayer {
             audioManager.requestAudioFocus(focusRequest)
             val player = MediaPlayer().apply {
                 setAudioAttributes(attrs)
-                setDataSource(context.applicationContext, uri)
+                setDataSource(context.applicationContext, soundUri)
                 setOnCompletionListener { mp ->
                     runCatching { mp.release() }
                     runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }

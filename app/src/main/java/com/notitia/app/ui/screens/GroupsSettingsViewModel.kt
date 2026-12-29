@@ -274,8 +274,8 @@ class GroupsSettingsViewModel(
             userPreferences.setClassEndNotificationEnabled(enabled)
             ClassRingerScheduler.syncAndScheduleNext(context)
             showBanner(
-                if (enabled) "Class-end notifications enabled"
-                else "Class-end notifications turned off"
+                if (enabled) "Class-end sound enabled"
+                else "Class-end sound turned off"
             )
         }
     }
@@ -283,7 +283,6 @@ class GroupsSettingsViewModel(
     fun setClassEndSoundUri(context: Context, uriString: String, label: String) {
         viewModelScope.launch {
             userPreferences.setClassEndSoundUri(uriString)
-            DeadlineReminderScheduler.ensureClassEndChannel(context, uriString)
             val resolvedUri = SilentModeSoundPlayer.resolveClassEndSoundUri(context, uriString)
             SilentModeSoundPlayer.previewSoundUri(context, resolvedUri)
             showBanner("Class-end sound: $label")
@@ -293,8 +292,6 @@ class GroupsSettingsViewModel(
     fun setFinalClassEndSoundEnabled(context: Context, enabled: Boolean) {
         viewModelScope.launch {
             userPreferences.setFinalClassEndSoundEnabled(enabled)
-            val channelSelection = if (enabled) finalClassEndSoundUri.value else UserPreferences.SOUND_NONE
-            DeadlineReminderScheduler.ensureFinalClassEndChannel(context, channelSelection)
             showBanner(
                 if (enabled) "Final class over sound enabled"
                 else "Final class over sound turned off"
@@ -305,7 +302,6 @@ class GroupsSettingsViewModel(
     fun setFinalClassEndSoundUri(context: Context, uriString: String, label: String) {
         viewModelScope.launch {
             userPreferences.setFinalClassEndSoundUri(uriString)
-            DeadlineReminderScheduler.ensureFinalClassEndChannel(context, uriString)
             val resolvedUri = SilentModeSoundPlayer.resolveFinalClassEndSoundUri(context, uriString)
             SilentModeSoundPlayer.previewSoundUri(context, resolvedUri)
             showBanner("Final class over sound: $label")

@@ -164,6 +164,7 @@ fun GroupsSettingsScreen(
     viewModel: GroupsSettingsViewModel,
     scrollToSection: String? = null,
     onScrollToSectionConsumed: () -> Unit = {},
+    onShowChangelog: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = NotitiaColors.current
@@ -1265,7 +1266,7 @@ fun GroupsSettingsScreen(
 
                     HorizontalDivider(thickness = 0.7.dp, color = palette.divider.copy(alpha = 0.6f))
 
-                    // Class End Notification + Custom Sound + Silent/Vibrate Override
+                    // Class End Sound (sound only, no notification) + Final Class Over Sound + Silent/Vibrate Override
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1274,11 +1275,11 @@ fun GroupsSettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                 Text(
-                                    text = "Class End Notification",
+                                    text = "Class End Sound",
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Send a notification when a class finishes (defaults to Revecho, or Reverbercho when all classes are over).",
+                                    text = "Play a sound when a class finishes (no notification). Defaults to Revecho, or Reverbercho when all classes are over.",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                             }
@@ -1291,7 +1292,7 @@ fun GroupsSettingsScreen(
                         if (classEndNotificationEnabled) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Class End Sound",
+                                    text = "Period Over Sound",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                                 val endSoundLabel = SilentModeSoundPlayer.resolveClassEndSoundLabel(
@@ -1411,15 +1412,13 @@ fun GroupsSettingsScreen(
                                 )
                             }
                             MinimalTonalButton(
-                                text = "Test Class End Notification & Sound",
+                                text = "Test Class End Sound",
                                 onClick = {
                                     if (classEndVibrationEnabled) {
                                         SilentModeSoundPlayer.vibrateWithStyle(context, classEndVibrationStyle, isEmergency = false, forcePreview = true)
                                     }
-                                    ClassRingerScheduler.postClassEndNotification(
+                                    ClassRingerScheduler.playClassEndSound(
                                         context = context,
-                                        title = "Class Ended · Operating Systems",
-                                        body = "Break starts now",
                                         soundSelection = classEndSoundUri,
                                         soundInSilent = classEndSoundInSilentEnabled,
                                         isFinalClassOver = false
@@ -1436,10 +1435,8 @@ fun GroupsSettingsScreen(
                                         if (classEndVibrationEnabled) {
                                             SilentModeSoundPlayer.vibrateWithStyle(context, classEndVibrationStyle, isEmergency = false, forcePreview = true)
                                         }
-                                        ClassRingerScheduler.postClassEndNotification(
+                                        ClassRingerScheduler.playClassEndSound(
                                             context = context,
-                                            title = "All Classes Over · Operating Systems",
-                                            body = "All classes are over for today",
                                             soundSelection = finalClassEndSoundUri,
                                             soundInSilent = classEndSoundInSilentEnabled,
                                             isFinalClassOver = true
@@ -1940,6 +1937,13 @@ fun GroupsSettingsScreen(
                             }
                         )
                     }
+                    MinimalTonalButton(
+                        text = "What's New / Changelog (v${BuildConfig.VERSION_NAME})",
+                        onClick = onShowChangelog,
+                        containerColor = palette.primarySoft,
+                        contentColor = palette.primaryText,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

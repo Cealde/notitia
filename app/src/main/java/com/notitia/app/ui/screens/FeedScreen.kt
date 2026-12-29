@@ -6,6 +6,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -28,10 +29,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Inbox
@@ -340,11 +344,60 @@ fun FeedScreen(
         }
 
         // Sub-page rows at the bottom above the navigation bar, auto-scrolling when selected.
-        // The row currently controlled by left/right swipe gets a lighter highlighted pill color.
-        val activeRowBg = palette.primary
-        val activeRowFg = palette.onPrimary
+        // Double-tapping anywhere on Feed switches which row is controlled by left/right swipe,
+        // highlighted with a theme-based color indicator.
         val groupsRowActive = state.activeSwipeMode == FeedSwipeDefault.GROUPS
         val categoryRowActive = state.activeSwipeMode == FeedSwipeDefault.CATEGORY
+        val activeRowBg by animateColorAsState(
+            targetValue = palette.primary,
+            animationSpec = tween(220),
+            label = "feed_active_row_bg"
+        )
+        val inactiveRowBg by animateColorAsState(
+            targetValue = palette.primarySoft,
+            animationSpec = tween(220),
+            label = "feed_inactive_row_bg"
+        )
+        val groupsSelectedBg by animateColorAsState(
+            targetValue = if (groupsRowActive) activeRowBg else inactiveRowBg,
+            animationSpec = tween(220),
+            label = "feed_groups_sel_bg"
+        )
+        val groupsSelectedFg by animateColorAsState(
+            targetValue = if (groupsRowActive) palette.onPrimary else palette.primaryText,
+            animationSpec = tween(220),
+            label = "feed_groups_sel_fg"
+        )
+        val categorySelectedBg by animateColorAsState(
+            targetValue = if (categoryRowActive) activeRowBg else inactiveRowBg,
+            animationSpec = tween(220),
+            label = "feed_cat_sel_bg"
+        )
+        val categorySelectedFg by animateColorAsState(
+            targetValue = if (categoryRowActive) palette.onPrimary else palette.primaryText,
+            animationSpec = tween(220),
+            label = "feed_cat_sel_fg"
+        )
+        val groupsStripBg by animateColorAsState(
+            targetValue = if (groupsRowActive) palette.primary.copy(alpha = 0.14f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "feed_groups_strip_bg"
+        )
+        val categoryStripBg by animateColorAsState(
+            targetValue = if (categoryRowActive) palette.primary.copy(alpha = 0.14f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "feed_cat_strip_bg"
+        )
+        val groupsDotColor by animateColorAsState(
+            targetValue = if (groupsRowActive) palette.primary else palette.divider.copy(alpha = 0.5f),
+            animationSpec = tween(220),
+            label = "feed_groups_dot"
+        )
+        val categoryDotColor by animateColorAsState(
+            targetValue = if (categoryRowActive) palette.primary else palette.divider.copy(alpha = 0.5f),
+            animationSpec = tween(220),
+            label = "feed_cat_dot"
+        )
 
         Column(
             modifier = Modifier
@@ -363,45 +416,75 @@ fun FeedScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (state.enabledGroups.isNotEmpty()) {
-                LazyRow(
-                    state = groupListState,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp)
+                        .background(groupsStripBg, RoundedCornerShape(16.dp))
+                        .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    item {
-                        MinimalFilterPill(
-                            label = "All Groups",
-                            selected = state.selectedGroup == null,
-                            selectedContainerColor = if (groupsRowActive) activeRowBg else palette.primary,
-                            selectedContentColor = if (groupsRowActive) activeRowFg else palette.onPrimary,
-                            onClick = { viewModel.selectGroup(null) }
-                        )
-                    }
-                    items(state.enabledGroups, key = { it.groupName }) { group ->
-                        MinimalFilterPill(
-                            label = group.groupName,
-                            selected = state.selectedGroup == group.groupName,
-                            selectedContainerColor = if (groupsRowActive) activeRowBg else palette.primary,
-                            selectedContentColor = if (groupsRowActive) activeRowFg else palette.onPrimary,
-                            onClick = { viewModel.selectGroup(group.groupName) }
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(width = if (groupsRowActive) 6.dp else 4.dp, height = if (groupsRowActive) 22.dp else 10.dp)
+                            .background(groupsDotColor, CircleShape)
+                    )
+                    LazyRow(
+                        state = groupListState,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(start = 8.dp, end = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            MinimalFilterPill(
+                                label = "All Groups",
+                                selected = state.selectedGroup == null,
+                                selectedContainerColor = groupsSelectedBg,
+                                selectedContentColor = groupsSelectedFg,
+                                onClick = { viewModel.selectGroup(null) }
+                            )
+                        }
+                        items(state.enabledGroups, key = { it.groupName }) { group ->
+                            MinimalFilterPill(
+                                label = group.groupName,
+                                selected = state.selectedGroup == group.groupName,
+                                selectedContainerColor = groupsSelectedBg,
+                                selectedContentColor = groupsSelectedFg,
+                                onClick = { viewModel.selectGroup(group.groupName) }
+                            )
+                        }
                     }
                 }
             }
 
-            LazyRow(
-                state = categoryListState,
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .background(categoryStripBg, RoundedCornerShape(16.dp))
+                    .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(filters) { filter ->
-                    MinimalFilterPill(
-                        label = filter.label,
-                        selected = state.selectedCategoryFilter == filter,
-                        selectedContainerColor = if (categoryRowActive) activeRowBg else palette.primary,
-                        selectedContentColor = if (categoryRowActive) activeRowFg else palette.onPrimary,
-                        onClick = { viewModel.selectCategoryFilter(filter) }
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(width = if (categoryRowActive) 6.dp else 4.dp, height = if (categoryRowActive) 22.dp else 10.dp)
+                        .background(categoryDotColor, CircleShape)
+                )
+                LazyRow(
+                    state = categoryListState,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 8.dp, end = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(filters) { filter ->
+                        MinimalFilterPill(
+                            label = filter.label,
+                            selected = state.selectedCategoryFilter == filter,
+                            selectedContainerColor = categorySelectedBg,
+                            selectedContentColor = categorySelectedFg,
+                            onClick = { viewModel.selectCategoryFilter(filter) }
+                        )
+                    }
                 }
             }
         }
@@ -545,75 +628,87 @@ private fun FeedMessageCard(
             }
 
             Spacer(Modifier.height(10.dp))
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CategoryBadge(category = message.category, onClick = onCategoryClick, isRelocated = isRelocated)
+                    CategoryBadge(category = message.category, onClick = onCategoryClick, isRelocated = isRelocated)
 
-                        if (!message.detectedSubjectCode.isNullOrBlank()) {
-                            val subjectLabel = SubjectMatcher.shortSubjectNames[message.detectedSubjectCode]
-                                ?: message.detectedSubjectCode
-                            NotitiaPill(
-                                color = palette.surfaceSubtle,
-                                cornerRadius = 8.dp
-                            ) {
-                                Text(
-                                    text = subjectLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(color = palette.secondary),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (!message.extractedDueDateText.isNullOrBlank()) {
+                    if (!message.detectedSubjectCode.isNullOrBlank()) {
+                        val subjectLabel = SubjectMatcher.shortSubjectNames[message.detectedSubjectCode]
+                            ?: message.detectedSubjectCode
                         NotitiaPill(
-                            color = palette.accentSoft,
-                            cornerRadius = 8.dp
+                            color = palette.surfaceSubtle,
+                            cornerRadius = 6.dp
                         ) {
                             Text(
-                                text = "Due: ${message.extractedDueDateText}",
-                                style = MaterialTheme.typography.labelSmall.copy(color = palette.accentText),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                text = subjectLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(color = palette.secondary),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                             )
                         }
                     }
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isMissedTest) {
-                        MinimalTonalButton(
-                            text = "Add",
-                            onClick = onAddMissedTestClick,
-                            containerColor = palette.primary,
-                            contentColor = palette.onPrimary
-                        )
+                    if (!message.extractedDueDateText.isNullOrBlank()) {
+                        val isTest = message.category == MessageCategory.TEST_EXAM
+                        NotitiaPill(
+                            color = if (isTest) palette.dangerSoft else palette.accentSoft,
+                            cornerRadius = 6.dp,
+                            modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
+                        ) {
+                            Text(
+                                text = if (isTest) "Date: ${message.extractedDueDateText}" else "Due: ${message.extractedDueDateText}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (isTest) palette.danger else palette.accentText,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(1.dp))
                     }
-                    if (canRevert) {
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isMissedTest) {
+                            MinimalTonalButton(
+                                text = "Add",
+                                onClick = onAddMissedTestClick,
+                                containerColor = palette.primary,
+                                contentColor = palette.onPrimary
+                            )
+                        }
+                        if (canRevert) {
+                            MinimalTextButton(
+                                text = "Revert",
+                                onClick = onRevertClick,
+                                contentColor = palette.primaryText
+                            )
+                        }
                         MinimalTextButton(
-                            text = "Revert",
-                            onClick = onRevertClick,
-                            contentColor = palette.primaryText
+                            text = "Dismiss",
+                            onClick = onDismissClick,
+                            contentColor = palette.textSecondary
                         )
                     }
-                    MinimalTextButton(
-                        text = "Dismiss",
-                        onClick = onDismissClick,
-                        contentColor = palette.textSecondary
-                    )
                 }
             }
         }

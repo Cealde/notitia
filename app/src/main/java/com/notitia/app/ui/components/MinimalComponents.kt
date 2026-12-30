@@ -142,7 +142,8 @@ fun MinimalButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = NotitiaColors.current.primary,
-    contentColor: Color = NotitiaColors.current.onPrimary
+    contentColor: Color = NotitiaColors.current.onPrimary,
+    borderless: Boolean = true
 ) {
     val palette = NotitiaColors.current
     if (LocalPixelArtMode.current) {
@@ -150,7 +151,7 @@ fun MinimalButton(
         val fg = if (enabled) contentColor else palette.textSecondary
         Box(
             modifier = modifier
-                .pixelNineSliceBackground(fillColor = fill, pixelScaleDp = 2.dp, borderless = false)
+                .pixelNineSliceBackground(fillColor = fill, pixelScaleDp = 2.dp, borderless = borderless)
                 .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
@@ -200,12 +201,13 @@ fun MinimalTonalButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     containerColor: Color = NotitiaColors.current.surfaceSubtle,
-    contentColor: Color = NotitiaColors.current.textPrimary
+    contentColor: Color = NotitiaColors.current.textPrimary,
+    borderless: Boolean = true
 ) {
     if (LocalPixelArtMode.current) {
         Box(
             modifier = modifier
-                .pixelNineSliceBackground(fillColor = containerColor, pixelScaleDp = 2.dp, borderless = false)
+                .pixelNineSliceBackground(fillColor = containerColor, pixelScaleDp = 2.dp, borderless = borderless)
                 .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             contentAlignment = Alignment.Center
@@ -280,7 +282,8 @@ fun MinimalFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selectedContainerColor: Color = NotitiaColors.current.primary,
-    selectedContentColor: Color = NotitiaColors.current.onPrimary
+    selectedContentColor: Color = NotitiaColors.current.onPrimary,
+    borderless: Boolean = false
 ) {
     val palette = NotitiaColors.current
     val bg = if (selected) selectedContainerColor else palette.surfaceSubtle
@@ -288,7 +291,7 @@ fun MinimalFilterPill(
     if (LocalPixelArtMode.current) {
         Box(
             modifier = modifier
-                .pixelNineSliceBackground(fillColor = bg, pixelScaleDp = 2.dp, borderless = false)
+                .pixelNineSliceBackground(fillColor = bg, pixelScaleDp = 2.dp, borderless = borderless)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             contentAlignment = Alignment.Center
@@ -343,7 +346,7 @@ fun CategoryBadge(
     if (LocalPixelArtMode.current) {
         Box(
             modifier = modifier
-                .pixelNineSliceBackground(fillColor = bg, pixelScaleDp = 2.dp, borderless = false)
+                .pixelNineSliceBackground(fillColor = bg, pixelScaleDp = 2.dp, borderless = true)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 9.dp, vertical = 4.dp),
             contentAlignment = Alignment.Center

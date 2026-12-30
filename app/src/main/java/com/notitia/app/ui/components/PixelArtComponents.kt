@@ -637,7 +637,7 @@ fun NotitiaPill(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 8.dp,
     borderColor: Color = pixelOutlineColor(),
-    borderless: Boolean = false,
+    borderless: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     if (LocalPixelArtMode.current) {

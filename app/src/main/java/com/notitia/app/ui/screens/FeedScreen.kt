@@ -92,6 +92,7 @@ import com.notitia.app.ui.components.MinimalTextButton
 import com.notitia.app.ui.components.MinimalTonalButton
 import com.notitia.app.ui.components.NotitiaCard
 import com.notitia.app.ui.components.NotitiaPill
+import com.notitia.app.domain.classifier.DueDateParser
 import com.notitia.app.domain.timetable.RoomExtractor
 import com.notitia.app.domain.timetable.SubjectMatcher
 import com.notitia.app.ui.components.SectionHeader
@@ -693,11 +694,16 @@ private fun FeedMessageCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val dueLabel = TimeFormatHelper.formatDueDisplay(
-                        rawDueDateText = message.extractedDueDateText,
-                        dueAtMillis = null,
-                        use24Hour = use24Hour
-                    )
+                    val dueLabel = remember(message.extractedDueDateText, message.timestamp, use24Hour) {
+                        val parsedDueMillis = message.extractedDueDateText
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { DueDateParser.parse(it, message.timestamp)?.dueAtMillis }
+                        TimeFormatHelper.formatDueDisplay(
+                            rawDueDateText = message.extractedDueDateText,
+                            dueAtMillis = parsedDueMillis,
+                            use24Hour = use24Hour
+                        )
+                    }
                     if (!dueLabel.isNullOrBlank()) {
                         val isTest = message.category == MessageCategory.TEST_EXAM
                         NotitiaPill(

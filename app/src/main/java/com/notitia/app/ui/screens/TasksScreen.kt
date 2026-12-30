@@ -861,6 +861,7 @@ fun TodoItemCard(
                                     NotitiaPill(
                                         color = if (item.isDone) palette.successSoft else palette.primarySoft,
                                         cornerRadius = 8.dp,
+                                        borderless = false,
                                         modifier = Modifier.clickable(onClick = onToggleDone)
                                     ) {
                                         Text(

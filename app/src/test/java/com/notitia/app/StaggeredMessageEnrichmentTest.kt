@@ -90,25 +90,34 @@ class StaggeredMessageEnrichmentTest {
     }
 
     @Test
-    fun dueDisplayPreservesMessageWordingAndStripsLeadingPreposition() {
+    fun dueDisplayFormatsToOrdinalMonthAndTime() {
         val zone = ZoneId.of("Asia/Kolkata")
         val refMs = LocalDate.of(2026, 12, 30).atTime(10, 39).atZone(zone).toInstant().toEpochMilli()
         val parsed = DueDateParser.parse("submit assignment due 2nd 5pm", refMs, zone)
         assertNotNull(parsed)
-        assertEquals(
-            "2nd 5pm",
-            com.notitia.app.ui.theme.TimeFormatHelper.formatDueDisplay(
-                rawDueDateText = parsed!!.displayText,
-                dueAtMillis = parsed.dueAtMillis,
-                use24Hour = false,
-                zoneId = zone
-            )
+        val formatted12 = com.notitia.app.ui.theme.TimeFormatHelper.formatDueDisplay(
+            rawDueDateText = parsed!!.displayText,
+            dueAtMillis = parsed.dueAtMillis,
+            use24Hour = false,
+            zoneId = zone
         )
+        assertTrue("Expected 2nd Jan 5:00 pm, got: $formatted12", formatted12!!.startsWith("2nd Jan 5:00"))
+        assertTrue(formatted12.contains("pm", ignoreCase = true))
+
+        val formatted24 = com.notitia.app.ui.theme.TimeFormatHelper.formatDueDisplay(
+            rawDueDateText = parsed.displayText,
+            dueAtMillis = parsed.dueAtMillis,
+            use24Hour = true,
+            zoneId = zone
+        )
+        assertEquals("2nd Jan 17:00", formatted24)
+
+        // Fallback when dueAtMillis is unavailable still strips redundant leading preposition
         assertEquals(
             "5pm",
             com.notitia.app.ui.theme.TimeFormatHelper.formatDueDisplay(
                 rawDueDateText = "by 5pm",
-                dueAtMillis = refMs,
+                dueAtMillis = null,
                 use24Hour = false,
                 zoneId = zone
             )

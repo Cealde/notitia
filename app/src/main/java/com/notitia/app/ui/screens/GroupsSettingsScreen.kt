@@ -1251,6 +1251,7 @@ fun GroupsSettingsScreen(
                                     MinimalFilterPill(
                                         label = mode.label,
                                         selected = autoClassRingerMode == mode,
+                                        borderless = true,
                                         onClick = { viewModel.setAutoClassRingerMode(context, mode) }
                                     )
                                 }

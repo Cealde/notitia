@@ -40,27 +40,38 @@ object TimeFormatHelper {
         RegexOption.IGNORE_CASE
     )
 
+    private fun ordinalSuffix(day: Int): String = when {
+        day in 11..13 -> "th"
+        day % 10 == 1 -> "st"
+        day % 10 == 2 -> "nd"
+        day % 10 == 3 -> "rd"
+        else -> "th"
+    }
+
     fun formatDueDisplay(
         rawDueDateText: String?,
         dueAtMillis: Long?,
         use24Hour: Boolean,
         zoneId: ZoneId = ZoneId.systemDefault()
     ): String? {
-        val cleanRaw = rawDueDateText
+        if (dueAtMillis != null) {
+            return formatDueDate(dueAtMillis, use24Hour, zoneId)
+        }
+        return rawDueDateText
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.replace(leadingDuePrefixRegex, "")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-        if (cleanRaw != null) return cleanRaw
-        return dueAtMillis?.let { formatDueDate(it, use24Hour, zoneId) }
     }
 
     fun formatDueDate(millis: Long, use24Hour: Boolean, zoneId: ZoneId = ZoneId.systemDefault()): String {
-        val pattern = if (use24Hour) "d MMM, HH:mm" else "d MMM, h:mm a"
-        return DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
-            .withZone(zoneId)
-            .format(Instant.ofEpochMilli(millis))
+        val zdt = Instant.ofEpochMilli(millis).atZone(zoneId)
+        val day = zdt.dayOfMonth
+        val month = DateTimeFormatter.ofPattern("MMM", Locale.getDefault()).format(zdt)
+        val timePattern = if (use24Hour) "HH:mm" else "h:mm a"
+        val timeText = DateTimeFormatter.ofPattern(timePattern, Locale.getDefault()).format(zdt)
+        return "$day${ordinalSuffix(day)} $month $timeText"
     }
 
     fun formatFullDateTime(millis: Long, use24Hour: Boolean, zoneId: ZoneId = ZoneId.systemDefault()): String {

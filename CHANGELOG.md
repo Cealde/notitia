@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.3
+- Added staggered-message linking so follow-up or lead-in fragments sent in quick succession (like "From Sreeja Miss" or "by tomorrow 5pm") automatically attach the missing subject and due date to nearby tasks and messages.
+- Updated reminders automatically when a staggered follow-up adds a due date, and kept standalone fragments out of Feed.
+
 ## v1.2.2
 - Fixed a bug where switching rapidly between Done, Tests, and Assignments in Tasks could briefly flash the wrong tab's card or leave a tab blank.
 - Applied the same transition reliability fix to Feed sub-pages.

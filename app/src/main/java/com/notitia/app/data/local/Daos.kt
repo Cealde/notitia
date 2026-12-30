@@ -57,6 +57,12 @@ interface MessageDao {
     @Query("UPDATE messages SET category = :category WHERE id = :messageId")
     suspend fun updateCategory(messageId: Long, category: MessageCategory)
 
+    @Query("UPDATE messages SET detectedSubjectCode = :subjectCode WHERE id = :messageId")
+    suspend fun updateDetectedSubject(messageId: Long, subjectCode: String)
+
+    @Query("UPDATE messages SET extractedDueDateText = :dueDateText WHERE id = :messageId")
+    suspend fun updateExtractedDueDate(messageId: Long, dueDateText: String)
+
     @Query("DELETE FROM messages WHERE id = :messageId")
     suspend fun deleteById(messageId: Long)
 

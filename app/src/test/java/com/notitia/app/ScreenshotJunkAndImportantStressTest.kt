@@ -490,6 +490,14 @@ class ScreenshotJunkAndImportantStressTest {
                 .sortedByDescending { it.timestamp }
                 .take(limit)
         override suspend fun updateCategory(messageId: Long, category: MessageCategory) {}
+        override suspend fun updateDetectedSubject(messageId: Long, subjectCode: String) {
+            val idx = list.indexOfFirst { it.id == messageId }
+            if (idx >= 0) list[idx] = list[idx].copy(detectedSubjectCode = subjectCode)
+        }
+        override suspend fun updateExtractedDueDate(messageId: Long, dueDateText: String) {
+            val idx = list.indexOfFirst { it.id == messageId }
+            if (idx >= 0) list[idx] = list[idx].copy(extractedDueDateText = dueDateText)
+        }
         override suspend fun deleteById(messageId: Long) { list.removeAll { it.id == messageId } }
         override suspend fun deleteOlderThan(cutoffMillis: Long): Int {
             val before = list.size

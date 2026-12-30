@@ -97,6 +97,12 @@ class MessageIngestionCoordinator(
     }
 
     private val pendingMentionByGroup = ConcurrentHashMap<String, Long>()
+    private val recentStaggeredFragments = ConcurrentHashMap<String, ArrayDeque<BufferedFragment>>()
+
+    private data class BufferedFragment(
+        val text: String,
+        val timestamp: Long
+    )
 
     suspend fun ingestMessage(
         groupName: String,
@@ -215,7 +221,20 @@ class MessageIngestionCoordinator(
         }
         val effectiveCategory = when {
             classification.category == MessageCategory.OTHER && parsedBring != null -> MessageCategory.BRING_ITEM
-            classification.category == MessageCategory.OTHER -> return IngestOutcome.IgnoredUnimportant
+            classification.category == MessageCategory.OTHER -> {
+                val enriched = tryEnrichRecentUnclassifiedMessage(
+                    batchId = activeBatch,
+                    group = group,
+                    sender = sender,
+                    cleanText = cleanText,
+                    timestamp = timestamp,
+                    selectedElective = selectedElective
+                )
+                if (!enriched) {
+                    recordStaggeredFragment(activeBatch, group.groupName, sender, cleanText, timestamp)
+                }
+                return IngestOutcome.IgnoredUnimportant
+            }
             else -> classification.category
         }
 
@@ -227,7 +246,7 @@ class MessageIngestionCoordinator(
         if (subjectAnalysis.isOnlyUnselectedElective) {
             return IngestOutcome.IgnoredOtherElective
         }
-        val detectedSubjects = subjectAnalysis.subjectCodes
+        val detectedSubjects = subjectAnalysis.subjectCodes.toMutableList()
         val testExamParsed = if (effectiveCategory == MessageCategory.TEST_EXAM) {
             TestExamParser.parse(
                 text = sideEffectText,
@@ -240,8 +259,34 @@ class MessageIngestionCoordinator(
         } else {
             null
         }
-        val finalDueText = testExamParsed?.dueDateText ?: classification.dueDateText
-        val finalDueMillis = testExamParsed?.dueAtMillis ?: classification.dueAtMillis
+        var finalDueText = testExamParsed?.dueDateText ?: classification.dueDateText
+        var finalDueMillis = testExamParsed?.dueAtMillis ?: classification.dueAtMillis
+
+        // Backward enrichment: if this new message is missing a subject or due date, check
+        // short context fragments sent by the same sender in quick succession just before it.
+        if (detectedSubjects.isEmpty() || finalDueText.isNullOrBlank()) {
+            val buffered = getRecentStaggeredFragments(activeBatch, group.groupName, sender, timestamp)
+            for (frag in buffered) {
+                if (detectedSubjects.isEmpty()) {
+                    val fragSubj = SubjectMatcher.analyze(
+                        text = frag.text,
+                        mappedSubjectCode = null,
+                        selectedElective = selectedElective
+                    )
+                    if (!fragSubj.isOnlyUnselectedElective && fragSubj.subjectCodes.isNotEmpty()) {
+                        detectedSubjects.addAll(fragSubj.subjectCodes)
+                    }
+                }
+                if (finalDueText.isNullOrBlank()) {
+                    val fragDue = DueDateParser.parse(frag.text, frag.timestamp)
+                    if (fragDue != null) {
+                        finalDueText = fragDue.displayText
+                        finalDueMillis = fragDue.dueAtMillis
+                    }
+                }
+                if (detectedSubjects.isNotEmpty() && !finalDueText.isNullOrBlank()) break
+            }
+        }
 
         val messageToInsert = MessageEntity(
             groupName = group.groupName,
@@ -377,6 +422,145 @@ class MessageIngestionCoordinator(
         val sinceMillis = timestamp - (6L * 60L * 60L * 1000L)
         val recent = messageDao.getRecentInGroup(batchId, groupName, sinceMillis, limit = 12)
         return QuestionAnswerCorrelator.correlate(recent, text, timestamp, classifier)
+    }
+
+    private fun fragmentKey(batchId: String, groupName: String, sender: String): String =
+        "$batchId|${groupName.trim().lowercase()}|${sender.trim().lowercase()}"
+
+    private fun recordStaggeredFragment(
+        batchId: String,
+        groupName: String,
+        sender: String,
+        text: String,
+        timestamp: Long
+    ) {
+        if (!isStaggeredContextFragment(text)) return
+        val key = fragmentKey(batchId, groupName, sender)
+        val deque = recentStaggeredFragments.computeIfAbsent(key) { ArrayDeque() }
+        synchronized(deque) {
+            val cutoff = timestamp - STAGGERED_ENRICH_WINDOW_MILLIS
+            while (deque.isNotEmpty() && deque.first().timestamp < cutoff) {
+                deque.removeFirst()
+            }
+            deque.addLast(BufferedFragment(text, timestamp))
+            while (deque.size > MAX_BUFFERED_FRAGMENTS) {
+                deque.removeFirst()
+            }
+        }
+    }
+
+    private fun getRecentStaggeredFragments(
+        batchId: String,
+        groupName: String,
+        sender: String,
+        nowMillis: Long
+    ): List<BufferedFragment> {
+        val key = fragmentKey(batchId, groupName, sender)
+        val deque = recentStaggeredFragments[key] ?: return emptyList()
+        val cutoff = nowMillis - STAGGERED_ENRICH_WINDOW_MILLIS
+        return synchronized(deque) {
+            while (deque.isNotEmpty() && deque.first().timestamp < cutoff) {
+                deque.removeFirst()
+            }
+            deque.toList().asReversed()
+        }
+    }
+
+    private suspend fun tryEnrichRecentUnclassifiedMessage(
+        batchId: String,
+        group: WatchedGroupEntity,
+        sender: String,
+        cleanText: String,
+        timestamp: Long,
+        selectedElective: com.notitia.app.domain.timetable.ElectiveOption?
+    ): Boolean {
+        if (!isStaggeredContextFragment(cleanText)) return false
+
+        val subjectAnalysis = SubjectMatcher.analyze(
+            text = cleanText,
+            mappedSubjectCode = null,
+            selectedElective = selectedElective
+        )
+        val newSubject = if (!subjectAnalysis.isOnlyUnselectedElective) {
+            subjectAnalysis.subjectCodes.firstOrNull()
+        } else {
+            null
+        }
+        val parsedDue = DueDateParser.parse(cleanText, timestamp)
+        if (newSubject == null && parsedDue == null) return false
+
+        val sinceMillis = timestamp - STAGGERED_ENRICH_WINDOW_MILLIS
+        val recent = messageDao.getRecentInGroup(batchId, group.groupName, sinceMillis, limit = 12)
+        if (recent.isEmpty()) return false
+
+        val enrichableCategories = setOf(
+            MessageCategory.ASSIGNMENT,
+            MessageCategory.TEST_EXAM,
+            MessageCategory.MISSED_TEST,
+            MessageCategory.CLASS_CANCELLED,
+            MessageCategory.CLASS_REPLACED,
+            MessageCategory.TEACHER_ALERT,
+            MessageCategory.BRING_ITEM
+        )
+        val senderNorm = sender.trim().lowercase()
+        val candidates = recent
+            .filter { it.category in enrichableCategories }
+            .filter { msg ->
+                val needsSubject = newSubject != null && msg.detectedSubjectCode.isNullOrBlank()
+                val needsDue = parsedDue != null && msg.extractedDueDateText.isNullOrBlank()
+                needsSubject || needsDue
+            }
+
+        // Prefer the same sender within 4 minutes; fall back to same group within 2 minutes.
+        val target = candidates.firstOrNull {
+            it.sender.trim().lowercase() == senderNorm &&
+                timestamp >= it.timestamp - 5_000L &&
+                (timestamp - it.timestamp) <= STAGGERED_ENRICH_WINDOW_MILLIS
+        } ?: candidates.firstOrNull {
+            timestamp >= it.timestamp - 5_000L &&
+                (timestamp - it.timestamp) <= STAGGERED_GROUP_FALLBACK_MILLIS
+        } ?: return false
+
+        var didEnrich = false
+        val attachSubject = if (newSubject != null && target.detectedSubjectCode.isNullOrBlank()) newSubject else null
+        val attachDue = if (parsedDue != null && target.extractedDueDateText.isNullOrBlank()) parsedDue else null
+
+        if (attachSubject != null) {
+            messageDao.updateDetectedSubject(target.id, attachSubject)
+            didEnrich = true
+        }
+        if (attachDue != null) {
+            messageDao.updateExtractedDueDate(target.id, attachDue.displayText)
+            didEnrich = true
+        }
+
+        if (didEnrich) {
+            val linkedTodo = todoDao.getBySourceMessageId(target.id)
+            if (linkedTodo != null && attachDue != null && linkedTodo.dueAtMillis == null) {
+                val updatedTodo = linkedTodo.copy(
+                    dueDateText = attachDue.displayText,
+                    dueAtMillis = attachDue.dueAtMillis,
+                    reminderNotified = false,
+                    emergencyNotified = false
+                )
+                todoDao.update(updatedTodo)
+                reminderScheduler.scheduleForTodo(updatedTodo)
+            }
+            if (attachSubject != null && target.category == MessageCategory.CLASS_CANCELLED) {
+                val existingCancels = cancellationDao.getActiveForDate(
+                    java.time.Instant.ofEpochMilli(target.timestamp).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                ).filter { it.sourceMessageId == target.id }
+                if (existingCancels.isEmpty()) {
+                    val userRollNumber = userPreferences.userRollNumber.first()
+                    val enrichedMsg = target.copy(
+                        detectedSubjectCode = attachSubject,
+                        text = "${target.text} ($attachSubject)"
+                    )
+                    handleCancelledSideEffects(enrichedMsg, group.mappedSubjectCode, userRollNumber, linkedTodo?.isImportantToUser == true)
+                }
+            }
+        }
+        return didEnrich
     }
 
     private fun isNameMentionDirective(text: String): Boolean {
@@ -934,6 +1118,13 @@ class MessageIngestionCoordinator(
         const val FEED_RETENTION_MILLIS = FEED_RETENTION_DAYS * 24L * 60L * 60L * 1000L
         const val POST_DEADLINE_GRACE_MILLIS = 4L * 60L * 60L * 1000L
         private const val MENTION_MARKER_TTL_MILLIS = 5L * 60L * 1000L // 5 minutes
+        private const val STAGGERED_ENRICH_WINDOW_MILLIS = 4L * 60L * 1000L // 4 minutes
+        private const val STAGGERED_GROUP_FALLBACK_MILLIS = 2L * 60L * 1000L // 2 minutes
+        private const val MAX_BUFFERED_FRAGMENTS = 8
+        private val staggeredPrefixRegex = Regex(
+            """^\s*(?:[-~*•]|(?:from|by|due|submit\s+by|upload\s+by|before|till|until|on|for|reg(?:arding)?|sent\s+by|msg\s+from|message\s+from)\b)""",
+            RegexOption.IGNORE_CASE
+        )
         private val mentionedYouExactRegex = Regex(
             """^\s*(?:[\uD83D\uDCE2\uD83D\uDCE3@]|📢|📣)?\s*mentioned\s+you\s*[.!:\-–—]*\s*$""",
             RegexOption.IGNORE_CASE
@@ -946,6 +1137,13 @@ class MessageIngestionCoordinator(
             """(?:@[a-z0-9_+.\-]{2,}|\b(?:following\s+(?:students?|people|roll\s*nos?)|these\s+students?|listed\s+below|defaulters?|you\s+guys|selected\s+students?|absentees?)\b)""",
             RegexOption.IGNORE_CASE
         )
+
+        fun isStaggeredContextFragment(text: String): Boolean {
+            val trimmed = text.trim()
+            if (trimmed.isEmpty()) return false
+            val words = trimmed.split(Regex("""\s+"""))
+            return (trimmed.length <= 100 && words.size <= 16) || staggeredPrefixRegex.containsMatchIn(trimmed)
+        }
 
         fun isMentionedYouMarker(text: String): Boolean {
             return mentionedYouExactRegex.matches(text.trim())

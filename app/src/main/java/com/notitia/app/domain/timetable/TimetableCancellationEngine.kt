@@ -119,11 +119,21 @@ class TimetableCancellationEngine(
         } else {
             null
         }
+        val firstNHoursCount = if (activeHallTakeover == null && !isAfterLunch && afterSubjectMatch == null && cutoffTime == null && relativeNextCount == null) {
+            extractFirstNHoursCount(message.text)
+        } else {
+            null
+        }
+        val lastNHoursCount = if (activeHallTakeover == null && !isAfterLunch && afterSubjectMatch == null && cutoffTime == null && relativeNextCount == null && firstNHoursCount == null) {
+            extractLastNHoursCount(message.text)
+        } else {
+            null
+        }
         val periods = when {
             activeHallTakeover != null -> activeHallTakeover.coveredPeriods
             afterCutoffTime != null -> TimetableClockHelper.periodsAtOrAfter(afterCutoffTime, periodDefinitions)
             beforeCutoffTime != null -> TimetableClockHelper.periodsUntil(beforeCutoffTime, periodDefinitions)
-            relativeNextCount != null -> emptyList()
+            relativeNextCount != null || firstNHoursCount != null || lastNHoursCount != null -> emptyList()
             else -> extractPeriodNumbers(message.text)
         }
 
@@ -181,7 +191,26 @@ class TimetableCancellationEngine(
                     }
                 }
 
-            if (afterTodaysClasses || subjectMissingToday) {
+            val firstHoursAlreadyPassed = if (firstNHoursCount != null && !todayHoliday && dayKey != null) {
+                val periodEnds = periodDefinitions.mapNotNull { p ->
+                    TimetableClockHelper.parsePeriodRange(p.time)?.let { p.period to it.second }
+                }.toMap()
+                val todayFirstPeriods = resolveEdgeNonBreakPeriods(
+                    count = firstNHoursCount,
+                    fromEnd = false,
+                    daySlots = todayEffectiveSlots,
+                    selectedElective = selectedElective,
+                    dayKey = dayKey
+                )
+                todayFirstPeriods.isNotEmpty() && todayFirstPeriods.all { p ->
+                    val end = periodEnds[p]
+                    end != null && !end.isAfter(messageTime)
+                }
+            } else {
+                false
+            }
+
+            if (afterTodaysClasses || subjectMissingToday || firstHoursAlreadyPassed) {
                 targetDate = messageDate.plusDays(1)
                 dayKey = overridesByDate[targetDate.toString()]?.takeIf { !it.isHoliday }?.timetableTemplateDayKey
                     ?: dayOfWeekKey(targetDate.dayOfWeek)
@@ -253,15 +282,28 @@ class TimetableCancellationEngine(
             }
         }
 
-        val effectivePeriods = if (periods.isEmpty() && relativeNextCount != null) {
-            resolveNextNonBreakPeriods(
+        val effectivePeriods = when {
+            periods.isEmpty() && firstNHoursCount != null -> resolveEdgeNonBreakPeriods(
+                count = firstNHoursCount,
+                fromEnd = false,
+                daySlots = daySlots,
+                selectedElective = selectedElective,
+                dayKey = dayKey
+            )
+            periods.isEmpty() && lastNHoursCount != null -> resolveEdgeNonBreakPeriods(
+                count = lastNHoursCount,
+                fromEnd = true,
+                daySlots = daySlots,
+                selectedElective = selectedElective,
+                dayKey = dayKey
+            )
+            periods.isEmpty() && relativeNextCount != null -> resolveNextNonBreakPeriods(
                 count = relativeNextCount,
                 daySlots = daySlots,
                 periodDefinitions = periodDefinitions,
                 referenceTime = if (targetDate == messageDate) messageTime else null
             )
-        } else {
-            periods
+            else -> periods
         }
 
         if (isAfterLunch) {
@@ -510,6 +552,69 @@ class TimetableCancellationEngine(
             """\b(?:the\s+)?(?:next|coming|upcoming|following)\s+(?:([1-4])\s+)?(?:hr|hrs|hour|hours|period|periods)\b""",
             RegexOption.IGNORE_CASE
         )
+        private val firstNHoursCountedRegex = Regex(
+            """\b(?:the\s+)?(?:first|1st|frst)\s+([1-9]|one|two|three|four|five|six)\s+(?:hr|hrs|hour|hours|period|periods)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        private val lastNHoursCountedRegex = Regex(
+            """\b(?:the\s+)?(?:last|final)\s+([1-9]|one|two|three|four|five|six)\s+(?:hr|hrs|hour|hours|period|periods)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        private val firstSingleHourRegex = Regex(
+            """\b(?:the\s+)?(?:first|1st|frst)\s+(?:hr|hrs|hour|hours|period|periods)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        private val lastSingleHourRegex = Regex(
+            """\b(?:the\s+)?(?:last|final)\s+(?:hr|hrs|hour|hours|period|periods)\b""",
+            RegexOption.IGNORE_CASE
+        )
+
+        private fun parseSmallCountToken(raw: String): Int? = raw.lowercase().let { tok ->
+            tok.toIntOrNull() ?: when (tok) {
+                "one" -> 1
+                "two" -> 2
+                "three" -> 3
+                "four" -> 4
+                "five" -> 5
+                "six" -> 6
+                else -> null
+            }
+        }
+
+        fun extractFirstNHoursCount(text: String): Int? {
+            val counted = firstNHoursCountedRegex.find(text)?.groupValues?.get(1)
+            if (counted != null) return parseSmallCountToken(counted)
+            // Keep bare "first hour" handled only when there isn't a second/third/etc. period list alongside it
+            return null
+        }
+
+        fun extractLastNHoursCount(text: String): Int? {
+            val counted = lastNHoursCountedRegex.find(text)?.groupValues?.get(1)
+            if (counted != null) return parseSmallCountToken(counted)
+            if (lastSingleHourRegex.containsMatchIn(text)) return 1
+            return null
+        }
+
+        fun resolveEdgeNonBreakPeriods(
+            count: Int,
+            fromEnd: Boolean,
+            daySlots: List<com.notitia.app.data.local.TimetableSlotEntity>,
+            selectedElective: ElectiveOption?,
+            dayKey: String
+        ): List<Int> {
+            val scheduledPeriods = daySlots
+                .filter { slot ->
+                    !slot.isBreak &&
+                        slot.subjectCode != "SELF_LEARNING" &&
+                        slot.subjectCode != "ADVISORY" &&
+                        (slot.subjectCode != "FREE_ELECTIVE" || selectedElective == null || selectedElective.hasSlot(dayKey, slot.startPeriod))
+                }
+                .flatMap { slot -> (slot.startPeriod until (slot.startPeriod + slot.span)).toList() }
+                .distinct()
+                .sorted()
+            val n = count.coerceIn(1, 9)
+            return if (fromEnd) scheduledPeriods.takeLast(n) else scheduledPeriods.take(n)
+        }
 
         fun extractRelativeNextHoursCount(text: String): Int? {
             val match = relativeNextHoursRegex.find(text) ?: return null
@@ -566,8 +671,14 @@ class TimetableCancellationEngine(
 
         fun extractPeriodNumbersStatic(text: String): List<Int> {
             val normalized = frstTypoRegex.replace(text, "first")
-            val cleaned = relativeNextHoursRegex.replace(
-                explicitDurationStripRegex.replace(normalized, " "),
+            val cleaned = lastNHoursCountedRegex.replace(
+                firstNHoursCountedRegex.replace(
+                    relativeNextHoursRegex.replace(
+                        explicitDurationStripRegex.replace(normalized, " "),
+                        " "
+                    ),
+                    " "
+                ),
                 " "
             )
             val found = linkedSetOf<Int>()

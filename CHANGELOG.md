@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.5
+- Fixed "last N hours are cancelled" and "last hour is cancelled" so they cancel the actual last scheduled periods of that day (instead of nothing or hardcoded period 9), allowing the Final Class Over sound to trigger accurately when classes end early.
+- Fixed "first N hours are cancelled" / "1st N hours are cancelled" so they cancel all first N scheduled periods (instead of only period N).
+- Added mid-day rollover so "first N hours are cancelled" sent after those hours have already ended today applies to the next day instead of cancelling completed periods.
+
 ## v1.2.4
 - Added Minor Details.
 

@@ -35,6 +35,27 @@ object TimeFormatHelper {
         }
     }
 
+    private val leadingDuePrefixRegex = Regex(
+        """^\s*(?:due|by|on|before|till|until)\s+(?:the\s+)?""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun formatDueDisplay(
+        rawDueDateText: String?,
+        dueAtMillis: Long?,
+        use24Hour: Boolean,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): String? {
+        val cleanRaw = rawDueDateText
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.replace(leadingDuePrefixRegex, "")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        if (cleanRaw != null) return cleanRaw
+        return dueAtMillis?.let { formatDueDate(it, use24Hour, zoneId) }
+    }
+
     fun formatDueDate(millis: Long, use24Hour: Boolean, zoneId: ZoneId = ZoneId.systemDefault()): String {
         val pattern = if (use24Hour) "d MMM, HH:mm" else "d MMM, h:mm a"
         return DateTimeFormatter.ofPattern(pattern, Locale.getDefault())

@@ -88,4 +88,30 @@ class StaggeredMessageEnrichmentTest {
             SubjectMatcher.analyze("from Sethulekshmi miss", null, null).subjectCodes
         )
     }
+
+    @Test
+    fun dueDisplayPreservesMessageWordingAndStripsLeadingPreposition() {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val refMs = LocalDate.of(2026, 12, 30).atTime(10, 39).atZone(zone).toInstant().toEpochMilli()
+        val parsed = DueDateParser.parse("submit assignment due 2nd 5pm", refMs, zone)
+        assertNotNull(parsed)
+        assertEquals(
+            "2nd 5pm",
+            com.notitia.app.ui.theme.TimeFormatHelper.formatDueDisplay(
+                rawDueDateText = parsed!!.displayText,
+                dueAtMillis = parsed.dueAtMillis,
+                use24Hour = false,
+                zoneId = zone
+            )
+        )
+        assertEquals(
+            "5pm",
+            com.notitia.app.ui.theme.TimeFormatHelper.formatDueDisplay(
+                rawDueDateText = "by 5pm",
+                dueAtMillis = refMs,
+                use24Hour = false,
+                zoneId = zone
+            )
+        )
+    }
 }

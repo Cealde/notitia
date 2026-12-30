@@ -782,9 +782,11 @@ fun TodoItemCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (item.category == MessageCategory.ASSIGNMENT || item.category == MessageCategory.TEST_EXAM) {
-                            val dueLabel = item.dueAtMillis?.let {
-                                TimeFormatHelper.formatDueDate(it, use24Hour)
-                            } ?: item.dueDateText ?: "Set deadline"
+                            val dueLabel = TimeFormatHelper.formatDueDisplay(
+                                rawDueDateText = item.dueDateText,
+                                dueAtMillis = item.dueAtMillis,
+                                use24Hour = use24Hour
+                            ) ?: "Set deadline"
 
                             NotitiaPill(
                                 color = if (item.category == MessageCategory.TEST_EXAM) {
@@ -1028,9 +1030,11 @@ fun EditTodoDialog(
 
                 if (todo.category == MessageCategory.ASSIGNMENT) {
                     val use24Hour = LocalUse24HourTime.current
-                    val currentDueDisplay = dueAtMillis?.let {
-                        TimeFormatHelper.formatDueDate(it, use24Hour)
-                    } ?: dueDateText ?: "No deadline set"
+                    val currentDueDisplay = TimeFormatHelper.formatDueDisplay(
+                        rawDueDateText = dueDateText,
+                        dueAtMillis = dueAtMillis,
+                        use24Hour = use24Hour
+                    ) ?: "No deadline set"
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

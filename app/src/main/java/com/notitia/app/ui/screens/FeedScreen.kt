@@ -693,7 +693,12 @@ private fun FeedMessageCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!message.extractedDueDateText.isNullOrBlank()) {
+                    val dueLabel = TimeFormatHelper.formatDueDisplay(
+                        rawDueDateText = message.extractedDueDateText,
+                        dueAtMillis = null,
+                        use24Hour = use24Hour
+                    )
+                    if (!dueLabel.isNullOrBlank()) {
                         val isTest = message.category == MessageCategory.TEST_EXAM
                         NotitiaPill(
                             color = if (isTest) palette.dangerSoft else palette.accentSoft,
@@ -701,8 +706,9 @@ private fun FeedMessageCard(
                             modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                         ) {
                             Text(
-                                text = if (isTest) "Date: ${message.extractedDueDateText}" else "Due: ${message.extractedDueDateText}",
+                                text = if (isTest) "Date: $dueLabel" else "Due: $dueLabel",
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = if (isTest) palette.danger else palette.accentText,

@@ -16,8 +16,8 @@ android {
         applicationId = "com.notitia.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.2.6"
+        versionCode = 25
+        versionName = "1.2.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

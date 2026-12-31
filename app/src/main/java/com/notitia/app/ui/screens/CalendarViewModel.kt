@@ -82,7 +82,11 @@ class CalendarViewModel(
         bringReminderDao.observeAll(),
         controlFlow
     ) { todosRaw, overridesRaw, bringsRaw, ctrl ->
-        val todos = todosRaw.filter { it.batchId == ctrl.batch.id }
+        val decayCutoff = System.currentTimeMillis() - TasksViewModel.DONE_DECAY_MILLIS
+        val todos = todosRaw.filter {
+            it.batchId == ctrl.batch.id &&
+                (!it.isDone || it.completedAtMillis == null || it.completedAtMillis > decayCutoff)
+        }
         val overrides = overridesRaw.filter { it.batchId == ctrl.batch.id }
         val zone = ZoneId.systemDefault()
         val overriddenDates = overrides.filter { !it.isHoliday }.map { it.dateIso }.toSet()

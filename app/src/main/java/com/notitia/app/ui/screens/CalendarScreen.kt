@@ -543,7 +543,13 @@ private fun MonthGrid(
                                         Spacer(Modifier.height(2.dp))
                                         val dotColors = buildList {
                                             if (assignmentItems.isNotEmpty()) {
-                                                add(if (isSelected) Color(0xFFFDE047) else Color(0xFFEAB308))
+                                                add(
+                                                    when {
+                                                        hasAllAssignmentsDone -> if (isSelected) Color(0xFFD1D5DB) else Color(0xFF9CA3AF)
+                                                        isSelected -> Color(0xFFFDE047)
+                                                        else -> Color(0xFFEAB308)
+                                                    }
+                                                )
                                             }
                                             if (hasTestOrInterim) {
                                                 add(if (isSelected) palette.onPrimary else palette.danger)
@@ -587,7 +593,13 @@ private fun MonthGrid(
                                         Spacer(Modifier.height(2.dp))
                                         val dotColors = buildList {
                                             if (assignmentItems.isNotEmpty()) {
-                                                add(if (isSelected) Color(0xFFFDE047) else Color(0xFFEAB308))
+                                                add(
+                                                    when {
+                                                        hasAllAssignmentsDone -> if (isSelected) Color(0xFFD1D5DB) else Color(0xFF9CA3AF)
+                                                        isSelected -> Color(0xFFFDE047)
+                                                        else -> Color(0xFFEAB308)
+                                                    }
+                                                )
                                             }
                                             if (hasTestOrInterim) {
                                                 add(if (isSelected) palette.onPrimary else palette.danger)

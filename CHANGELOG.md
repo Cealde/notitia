@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.2.7
+- Added Minor Details.
+
 ## v1.2.6
 - Added Minor Details.
 
